@@ -241,7 +241,8 @@ Dashboard (`lecturer.html`): a session bar (Live / Closed, Open session or Proje
 confirmation), section "In class now" (attendance tiles N / D / status, live table, photo count, polls and comments
 cards), section "After class" (export, video summary, homework review). The route also passes the latest poll, the
 comment count, the active video job and the latest session, so the cards summarise what is going on and the photo link
-works after closing (D31). Student pages are one column (max 34 rem) with 56 px tap targets; user text carries
+works after closing (D31). The header brand (logo and name, `base.html`) is role-aware (D38, amended 30/11): it links
+to the dashboard `/lecturer` when the lecturer session holds the PIN, else to the student menu `/`. Student pages are one column (max 34 rem) with 56 px tap targets; user text carries
 `dir="auto"` (Hebrew and English), URLs `dir="ltr"`.
 
 ## 3. Classes

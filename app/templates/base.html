@@ -17,7 +17,12 @@
 <body>
   <header class="cp-header">
     <div class="container cp-header-row">
-      <a class="cp-brand" href="/">
+      {# The brand leads home for the current role: the lecturer's dashboard once the PIN was entered, else the student menu. #}
+      {% if session.get("lecturer") %}
+      <a class="cp-brand" href="{{ url_for('lecturer.dashboard') }}" aria-label="HereOrNot - dashboard">
+      {% else %}
+      <a class="cp-brand" href="{{ url_for('student.menu') }}" aria-label="HereOrNot - home">
+      {% endif %}
         <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true" class="logo">
           <rect x="2" y="2" width="28" height="28" rx="8" fill="var(--cp-primary)"/>
           <path d="M9 16.5l4.5 4.5L23 11.5" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>

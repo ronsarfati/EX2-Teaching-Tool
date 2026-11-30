@@ -860,6 +860,11 @@ phone and on a projector) costs a few hours and no new dependency (KISS, R13, R1
 
 **Status:** VALIDATED by the student — 2026-11-24
 
+**Amended 30/11 (validated by the student): role-aware brand link.** The HereOrNot logo and name in the header lead to
+the lecturer's dashboard (`/lecturer`, `aria-label="HereOrNot - dashboard"`) once the PIN was entered, and to the
+student menu (`/`, `aria-label="HereOrNot - home"`) otherwise (`app/templates/base.html`; tests
+`tests/test_brand_link.py`).
+
 ---
 
 ## D39 — One-click launcher (plan A of D13; FR-6.3, NFR-9)

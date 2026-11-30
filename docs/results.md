@@ -24,7 +24,7 @@ filled in only after the demo; nothing below is estimated.
 
 ## 3. Measured figures
 
-Automated tests (30/11, after D41 and D42, `python -m pytest -q --cov=app`): 1411 passed, 1 skipped (including the
+Automated tests (30/11, after D41, D42 and the brand-link fix, `python -m pytest -q --cov=app`): 1418 passed, 1 skipped (including the
 opt-in F4 integration test, `RUN_F4_INTEGRATION=1`); statement coverage of `app/` 99 %.
 
 Scripted local trial (23/11, after D33, real server on the laptop, QR decoded from the projector image): wrong code refused (400), right 4-digit code accepted, second check-in from the same phone refused (409), 3-digit input refused, second phone accepted, removed allow-list page answers 404, no client address in the server log. Earlier trial scope (before D33): (check-in with QR and code, repeated check-in refused, wrong code
