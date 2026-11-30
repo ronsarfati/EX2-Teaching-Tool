@@ -66,6 +66,10 @@ Live class demo:
 - Field findings before the demo (23/11): a campus-IP filter and Apple's Private Relay list were tested on site and
   abandoned (D33, tools report 2.12); the check-in relies on the rotating QR and the 4-digit code instead.
 - Local trial: [to fill after the class demo] for observations from the real class.
+- Full local trial (30/11, not a class result): the five features were run for real. F4
+  summarised the local lecture clip in about 1 minute; F5 reviewed the presenter's own public Ex1 repository in about
+  30 s; the one-time annotated photo preview (D41) worked. The Cloudflare quick tunnel was blocked on a university
+  Wi-Fi; switching the laptop to a phone's connection sharing (hotspot) worked.
 - F4 versus the Zoom example summary (R8, qualitative; the Zoom example is local only and its content is not reproduced):
   the Zoom example is a quick recap plus next steps; ours gives four study sections (topics covered, key notions,
   definitions and examples, what to review) in the lecture language. Ours works on any recording, offline from Zoom

@@ -4,7 +4,7 @@
 (to be confirmed).
 
 Goal: show the main feature (F1 attendance) working with the real class on their own phones, then F3, F2 and F5,
-in 10 minutes. Items marked **(pending)** still have to be done at rehearsal. F4 (video summary, D34) runs as a background job during the polls.
+in 10 minutes. F4 (video summary, D34) runs as a background job during the polls.
 
 Roles: **Presenter** = lecturer-side laptop (projected). **Classmates** = phones. **Helper** (optional) = takes the
 class photo and watches the clock.
@@ -43,7 +43,15 @@ Manual fallback, from the repository root (`python -m app` loads `.env` itself; 
 10. F5: the repository reviewed live is the presenter's own public Ex1 repository (own work, so no classmate's
     submission is shown to the class); keep its URL ready in a note on the laptop. Before the class, check the
     repository is still public and run one review at rehearsal (needs `ANTHROPIC_API_KEY`).
-11. Have the plan C material ready: the recorded rehearsal video and screenshots (**pending**: record at rehearsal).
+11. Plan C material (fallback if the live app cannot be shown). Minimum, recommended: 5-6 screenshots taken at a
+    rehearsal (projector QR, dashboard with check-ins, class photo with green boxes, exported XLSX, poll, F5 review or
+    F4 summary). Optional: a screen recording of a full rehearsal, possibly made the day before the presentation
+    (macOS Cmd+Shift+5), with fictional nicknames only; screenshots and recording are kept locally only, never committed.
+
+Rehearsal status (30/11/2026, local trial, not a class result): the five features were run for real. F4 summarised
+the local lecture clip in about 1 minute; F5 reviewed the presenter's own public Ex1 repository in about 30 s; the
+one-time annotated photo preview (D41) was shown as expected. The quick tunnel was blocked on a university Wi-Fi;
+switching the laptop to a phone's connection sharing (hotspot) worked, so keep that ready (section 3).
 
 ## 2. Timeline
 
@@ -67,8 +75,8 @@ If time runs short, cut in this order: F5, comments, poll, F4 display. Never cut
 
 | Risk | Detect | Plan B |
 |---|---|---|
-| No Wi-Fi in the room | Phones cannot load the page | Phones on mobile data still work if the tunnel is up (the check-in does not depend on the network, D33). Otherwise use the plan C video and screenshots, show the pages from the laptop browser only. |
-| Tunnel down or URL not reachable | `cloudflared` exits, phones time out | Restart `cloudflared`, update `BASE_URL`, restart the app (1 min). If still down: plan B phone hotspot with `BASE_URL=http://<laptop IP>:<port>`. |
+| No Wi-Fi in the room | Phones cannot load the page | Phones on mobile data still work if the tunnel is up (the check-in does not depend on the network, D33). Otherwise use the plan C screenshots (or the optional recording), show the pages from the laptop browser only. |
+| Tunnel down or URL not reachable | `cloudflared` exits, phones time out (seen on 30/11 on a university Wi-Fi that blocked the tunnel) | Restart `cloudflared`, update `BASE_URL`, restart the app (1 min). If the room Wi-Fi blocks the tunnel, put the laptop on a phone's connection sharing (worked on 30/11). If still down: plan B phone hotspot with `BASE_URL=http://<laptop IP>:<port>`. |
 | Code typed wrongly by many students | Many "Wrong code" messages | Remind them to type the code shown now (the current or previous one is accepted); after 5 attempts they scan again (D30, D33). |
 | YuNet model missing or corrupt | Upload shows "Head count is not available right now." | Show the message as the designed behaviour; continue; show the recorded photo-count screenshot (plan C) and give D from the rehearsal. Check `ls models/` during setup. |
 | Photo preview missing on the result page | N / D / status shown without a picture | Designed fallback (D41): D is stored; say so and continue. If the count looks wrong, ask the class to look up and take a new photo (it replaces D, D31). |
@@ -76,7 +84,7 @@ If time runs short, cut in this order: F5, comments, poll, F4 display. Never cut
 | F4 not finished or failed (slow CPU, no key, model missing) | Status page not "done" at 9:30, or a plain failure message | Open the pre-made summary of the same clip (plan B file or an earlier finished job) and say it is the result of the same pipeline; never promise a time (NFR-13). |
 | LLM slow (> 30 s) | Spinner / no answer | Do F5 last; if no answer after 30 s, switch to the screenshot of the rehearsal review and move on. The call times out after 60 s with the same message. |
 | Student phone cannot scan | One student blocked | Nothing in the app (by design, D30): the lecturer adds the student by hand in the exported spreadsheet after class. |
-| App crashes or laptop freezes | Page unreachable | Restart `python -m app` (data persists in SQLite); worst case plan C video. |
+| App crashes or laptop freezes | Page unreachable | Restart `python -m app` (data persists in SQLite); worst case plan C (screenshots, or the optional recording). |
 | QR too small / unreadable on projector | Students cannot scan | Zoom the browser (Ctrl +) on the projector page. |
 
 Optional step (D37, 30 s, only if time allows): a classmate who has just checked in clears the cookies of the site in the phone browser and scans the next QR; the page answers "You are already checked in for this class." Say that clearing all site data or a private tab would not be blocked.
