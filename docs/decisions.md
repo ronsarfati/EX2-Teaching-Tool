@@ -903,7 +903,10 @@ option.
 signed device token (D37), photo head count with consistency alert (D7).
 - **DECISION: no change; no location check added** (GPS rejected in D5 / R16; campus IP check removed by D33).
 - **Rehearsal 24/11:** a re-scan in normal Safari was refused; each iOS Private Browsing tab is a new identity (known
-  D37 limit), and the photo flagged the anomaly (2 check-ins for 1 face).
+  D37 limit). With only 2 check-ins and 1 face the result stays "consistent", because the tolerance (at least 7
+  missing faces, since cameras miss turned or hidden faces) is designed for a full class; a private-tab double
+  check-in is only flagged when such inflation exceeds the tolerance in a real-size class (e.g. N = 30: anomaly if
+  D < 23 or D > 34).
 
 **3. Class photo.** Allowed during the demo provided it does not feed a face-analysis database.
 - **DECISION: no change, already the case** (D7): faces are only detected (no recognition), counted, then the photo is
