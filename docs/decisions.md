@@ -2,7 +2,7 @@
 
 Resolutions of the open questions (OQ1-OQ14 in `docs/requirements.md`) and of the technical choices left open by
 the statement. Proposed by the ambiguity analysis, **validated by the student on 2026-11-22** (D31: 2026-11-23;
-D32, D33, D34 and D35: 2026-11-23; D36, D37, D38, D39 and D40: 2026-11-24).
+D32, D33, D34 and D35: 2026-11-23; D36, D37, D38, D39 and D40: 2026-11-24; D41 and D42: 2026-11-30).
 Requirements are cited as R<n>, statement locators as F/Req/G/TD/QA (see `docs/requirements.md`).
 
 Guiding rule: the **simplest option that fully satisfies the requirements** (KISS, Req2), that can really be
@@ -23,7 +23,7 @@ old text is kept below for history only and must not be used for design.
 | D4 | Real time | Short polling (2-3 s; projector 1 s, D31); no websockets | VALIDATED (amended by D31) |
 | D5 | Attendance mechanism (OQ2) | ~~Chain-of-trust check-in (root QR, sponsors, sponsor tree, lecturer phone QR)~~ | SUPERSEDED by D30 (22/11) |
 | D6 | Student identity (OQ4) | Nickname entered once, remembered by a random device token (cookie only, D31); automatic recognition afterwards; nickname 1-30 chars, not unique (D31); token signed and mirrored on the phone (D37) | VALIDATED (amended by D31, D37) |
-| D7 | Photo head count (OQ3) | YuNet, whole image, score threshold 0.4 (recall ~94 %, precision ~96 %); no manual correction; automatic consistency alert (asymmetric tolerance); photo discarded after counting; a new photo replaces D (D31) | VALIDATED (amended by D31) |
+| D7 | Photo head count (OQ3) | YuNet, whole image, score threshold 0.4 (recall ~94 %, precision ~96 %); no manual correction; automatic consistency alert (asymmetric tolerance); photo discarded after counting; a new photo replaces D (D31); one-time annotated preview (D41); tolerance tightened (D42) | VALIDATED (amended by D31, D41, D42) |
 | D8 | Spreadsheet online/offline; offline comments (OQ5) | Live in-app table + CSV/XLSX download (format: D31); F2 offline = asynchronous | VALIDATED (amended by D31) |
 | D9 | Polls (F3) | One question, 2-4 options, one vote per token, live results | VALIDATED |
 | D10 | Video summary F4 (OQ6) | No pre-computed summary; to revisit after F1-F3; candidate: live demo on a short 2-3 min clip (faster-whisper + Claude) | ~~DEFERRED~~ CLOSED by D34 (23/11) |
@@ -57,6 +57,8 @@ old text is kept below for history only and must not be used for design.
 | D38 | UI redesign and visual identity (T22a-T22m) | App name **HereOrNot** ("here or not"), inline SVG logo, indigo `#3B4FD8` + orange `#FF8A3D` palette (light and dark), system fonts, Pico variables overridden in `app.css`; reorganised lecturer dashboard, phone-first student pages, forced-light projector page, `dir="auto"` on user text, busy feedback, manual theme toggle, Lucide icons (ISC); no framework change, no build step | VALIDATED (24/11) |
 | D39 | One-click launcher (plan A of D13, started by a double-click) | `scripts/HereOrNot.command`: starts the quick tunnel, reads its URL, starts the app, opens Safari on the lecturer login, cleans up on close; no fixed URL, no permanent hosting | VALIDATED (24/11) |
 | D40 | Course TA answer (24/11): hosting, anti-cheat level, class photo, API key | Permanent hosting optional: keep D13 (laptop + quick tunnel, hotspot plan B), Vercel rejected (no persistent disk for SQLite, F4 too heavy, no background thread); anti-cheat measures judged sufficient, no location check; class photo allowed, already discarded after counting (D7); demo API key = dedicated small prepaid key in `.env` only | VALIDATED (24/11) |
+| D41 | Annotated preview of the class photo (amends D7 display, FR-1.15) | Green rectangle on each detected face, shown once on the result page as an inline image built in memory (no file, no DB, no URL, `Cache-Control: no-store`); reload = gone; only D kept; detection only, never recognition | VALIDATED (30/11) |
+| D42 | Tighter photo tolerance and "look up" hint (amends the D7 rule) | Missing side `max(6, ceil(0.10 * N))` (was `max(7, ceil(0.15 * N))`), extra side unchanged `max(4, ceil(0.10 * N))`; photo page asks the lecturer to have everyone look up; D41 boxes let the lecturer dismiss a false alert; anomaly stays an alert, not an accusation | VALIDATED (30/11) |
 
 "VALIDATED" = "VALIDATED by the student — 2026-11-22" unless stated otherwise. "DEFERRED" = "DEFERRED by the
 student — 2026-11-22".
@@ -207,6 +209,8 @@ Identity of each node = the nickname and device token of D6 (no personal data). 
 **Impact.** `HeadCounter` behind an interface (YuNet implementation, threshold configurable, default 0.4); a separate `ConsistencyCheck` (pure function of N and D) shown as "checked in N / detected D / consistent|anomaly"; no "edit count" use case. Tests: alert rule at its boundaries (e.g. N = 45: D = 37/38/50/51), small-N cases where the `max(7, ...)`/`max(4, ...)` floors apply; detector on non-personal images (D25). Tools report table with file names only.
 
 **Amended by D31 (OI-5, 23/11):** a new photo for the same session replaces D (re-shooting is not a manual correction).
+
+**Amended by D41 and D42 (30/11):** the result page shows the photo once with a box on each detected face, never stored (D41); the missing-side tolerance becomes `max(6, ceil(0.10 * N))` and the "Documented limit" above is superseded by the D42 trade-off (inflation visible from 7 check-ins of absent people for N = 30, instead of 8).
 
 **Status:** VALIDATED by the student — 2026-11-22 (unchanged by D30, which keeps it as the safety net)
 
@@ -907,6 +911,8 @@ signed device token (D37), photo head count with consistency alert (D7).
   missing faces, since cameras miss turned or hidden faces) is designed for a full class; a private-tab double
   check-in is only flagged when such inflation exceeds the tolerance in a real-size class (e.g. N = 30: anomaly if
   D < 23 or D > 34).
+  *Note (30/11):* the tolerance was tightened by D42 (at least 6 missing faces; N = 30: anomaly if D < 24 or D > 34);
+  the 2 check-ins / 1 face rehearsal result stays "consistent" under D42.
 
 **3. Class photo.** Allowed during the demo provided it does not feed a face-analysis database.
 - **DECISION: no change, already the case** (D7): faces are only detected (no recognition), counted, then the photo is
@@ -921,6 +927,78 @@ signed device token (D37), photo head count with consistency alert (D7).
 section 8 (hosting assumption), decision range. *Design:* header (decision range, D40 noted). No code, requirement or test change.
 
 **Status:** VALIDATED by the student — 2026-11-24
+
+---
+
+## D41 — Annotated preview of the class photo (amends the D7 display; FR-1.15; R2, R16)
+
+**Question.** After a photo count the lecturer only saw numbers ("checked in N / detected D"). On an "anomaly" (or a
+surprising D) the lecturer could not tell a face the detector missed from a student who is really absent.
+
+**Options.**
+1. Numbers only (status quo).
+2. Show the photo once, with a box drawn on each detected face, never stored.
+3. Store the annotated photos for later review. **Rejected:** keeps images of the class (personal data, D5 / D7 /
+   D21) and would contradict the TA's condition that the photo must not feed a face-analysis database (D40 point 3).
+
+**DECISION: option 2.**
+- A **green rectangle** is drawn on each face detected by YuNet (D7), on a copy of the uploaded photo.
+- The annotated image is shown **once**, on the result page only, as an **inline image built in memory**: no file
+  written, nothing in the database, no URL to fetch it again; the response carries `Cache-Control: no-store`.
+- Reloading or leaving the page makes it disappear; only the count D is kept (D7, unchanged).
+- **Detection only, never recognition:** boxes mark "a face is here", nothing identifies who it is.
+
+**Benefit.** The lecturer checks an anomaly visually: missed faces (lowered, turned or hidden heads) versus a real
+absence. In the class demo, the audience sees how the count works.
+
+**Impact.** *SRS:* FR-1.15 / FR-1.17 (one-time annotated preview, still no image kept). *Design:* photo count
+sequence and `HeadCounter` result (boxes in addition to D). *Tests:* the response has `no-store`, no image file or
+database row is created, D is unchanged. *Use cases / demo script / results:* mention the preview.
+
+**Status:** VALIDATED by the student — 2026-11-30
+
+---
+
+## D42 — Tighter photo tolerance and "look up" hint (amends the D7 rule; FR-1.16; R2)
+
+**Question.** The student found the D7 tolerance too large: up to 7 missing faces (`max(7, ceil(0.15 * N))`)
+were accepted before an anomaly was raised.
+
+**Facts** (tools report 2.5): YuNet at threshold 0.4 on the 4 provided class photos checked box by box: recall 94 %,
+precision 96 %, per-photo count error from -6 to +3; all misses were faces not visible (head down, turned, hidden).
+- A person/body detector (Ultralytics YOLO, person class) was tested: worse (70 % at 1280 px), AGPL-3.0, PyTorch.
+  **Rejected** (as in D7).
+- Head detectors (which also detect the back of heads) are noted as **future work, not tested** (their licences are
+  often research-only).
+
+**DECISION.** With N = number of check-ins and D = number of detected faces:
+- "consistent" if `N - max(6, ceil(0.10 * N)) <= D <= N + max(4, ceil(0.10 * N))`, otherwise "anomaly".
+- **Missing side:** `max(6, ceil(0.10 * N))` (was `max(7, ceil(0.15 * N))`). **Extra side:** unchanged,
+  `max(4, ceil(0.10 * N))`.
+- **Why 6:** the worst measured miss on the 4 refined photos is -6 (p1, 39 people, threshold 0.4, tools report
+  2.5.2). A floor of 6 gives 0 false alerts out of 4 (assuming N = true number present); a floor of 3 or 5 would give
+  1 out of 4 (p1).
+- The photo page tells the lecturer to **ask everyone to look up** before taking the photo.
+- The D41 boxes let the lecturer dismiss a false alert (faces visibly hidden, not absent).
+
+**Examples.** N = 20: consistent if 14 <= D <= 24. N = 30: 24..34 (D7: 23..34). N = 45: 39..50 (D7: 38..50;
+boundaries: D = 38 anomaly, 39 and 50 consistent, 51 anomaly). N = 10: 4..14.
+Small groups: with N = 2 (rehearsal 24/11, D40) the lower bound is 2 - max(6, 1) = -4, so 2 check-ins / 1 face stay
+"consistent": small groups remain below what the photo check can detect.
+
+**Trade-off (stated honestly).** The new missing side is never looser than D7: 1 face tighter up to N = 46 (6
+instead of 7), and increasingly tighter above (10 % instead of 15 %, e.g. N = 60: 6 instead of 9). The false-alert
+behaviour on the measured photos is unchanged (0 of 4, as under D7), but the margin to the worst observed error is
+now 0 instead of 1 (p1 sits exactly at the limit). Mitigated by the "look up" hint and by the D41 boxes. Documented
+limit: for N = 30, check-ins of absent people become visible from 7 (D7: 8); fewer stay inside the measurement noise.
+An anomaly remains an **alert, not an accusation**: it tells the lecturer that the check-in count is not credible for
+this session, it never names anyone.
+
+**Impact.** *SRS:* FR-1.16 formula and acceptance values, FR-1.15 hint, the documented limit. *Design:*
+`ConsistencyCheck` formula. *Tests:* boundary cases above (N = 45: 38/39/50/51; N = 10: 3/4/14/15; N = 2: D = 1).
+*Results / demo script / tools report 2.5.3:* updated tolerance (still 0 false alerts of 4, margin 0).
+
+**Status:** VALIDATED by the student — 2026-11-30
 
 ---
 

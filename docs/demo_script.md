@@ -1,7 +1,7 @@
 # Live demo script (To Do 11) - 10 minutes
 
-**Date:** the live class demo is scheduled for **8 December 2026** (date chosen by the student among those offered by
-the course assistant).
+**Date:** the live class demo, first set for 8 December 2026, is postponed by one week: expected **15 December 2026**
+(to be confirmed).
 
 Goal: show the main feature (F1 attendance) working with the real class on their own phones, then F3, F2 and F5,
 in 10 minutes. Items marked **(pending)** still have to be done at rehearsal. F4 (video summary, D34) runs as a background job during the polls.
@@ -33,7 +33,9 @@ Manual fallback, from the repository root (`python -m app` loads `.env` itself; 
 6. Lecturer login: open `/lecturer/login` and enter the PIN.
 7. Projector: on the laptop (logged in), open `/lecturer/projector` full-screen on the projector. Open a second browser tab on
    `/lecturer` (dashboard) for yourself. Leave **no session open** yet.
-8. Quick test with your own phone: scan, confirm, then check the row appears, then reset to a fresh database
+8. Quick test with your own phone: scan, confirm, then check the row appears. On the phone, open the class photo
+   page, take a photo, and check that the result page shows the annotated preview (green boxes, caption "Shown once,
+   not saved. Green boxes = detected faces.") and that a reload shows no image (D41). Then reset to a fresh database
    (step 2). Do not leave test rows: the figures to report are those of the live session.
 9. F4 (D34): install `ffmpeg` (`ffmpeg -version`) and run one real summary beforehand, so the Whisper `small` model
    (about 460 MB) is already in the cache (the first use downloads it). Keep a short lecture clip (about 4 minutes,
@@ -51,8 +53,8 @@ Manual fallback, from the repository root (`python -m app` loads `.env` itself; 
 | 0:45-1:15 | Presenter | Dashboard: click **Open session** (PIN already entered). Page jumps to the projector. | Rotating QR (10 s) and a 4-digit code (5 s) |
 | 1:15-3:45 | Classmates | Scan the QR with the **native camera**, tap the link, type a nickname (first time), type the 4-digit code, **Confirm**. | Phones show "You are checked in" |
 | 1:15-3:45 | Presenter | Switch to the dashboard tab and watch N rise; note the time when N stops rising (this is the measured check-in duration, NFR-6). Count the refusals told by students (wrong code, expired QR). | Live table: nickname + time, N counter |
-| 3:45-5:00 | Helper + Presenter | Helper takes a photo of the room; Presenter uploads it in **Count heads on a class photo**. | "Checked in N / detected D / consistent or anomaly" |
-| 5:00-5:30 | Presenter | Say: the photo is counted then discarded, only D is kept (D7). If anomaly: say it is an alert, not an accusation. Click **Close session**. | Result page, then QR disappears |
+| 3:45-5:00 | Helper + Presenter | Presenter asks the class to **look up** at the camera (hidden or lowered faces are not counted, D42); Helper takes a photo of the room; Presenter uploads it in **Count heads on a class photo** and shows the result on the projector. | "Checked in N / detected D / consistent or anomaly", then the photo with a green box on each detected face |
+| 5:00-5:30 | Presenter | Say: the boxes show what was counted (detection, no identification); the preview is shown once and not saved, the photo is discarded, only D is kept (D7, D41). If anomaly: say it is an alert, not an accusation, and use the boxes to show missed faces. Click **Close session**. | Result page, then QR disappears |
 | 5:30-6:00 | Presenter | Dashboard: **Download XLSX**; open it. | Sheets "Check-ins" and "Summary" (live session only) |
 | 6:00-7:30 | Presenter + classmates | **F4 start (about 20 s):** in a second tab open `http://localhost:<port>/lecturer/video` (**localhost, not the tunnel**: the free Cloudflare plan limits a request to about 100 MB per its documentation), upload the clip; the job runs in the background (about 70 s measured for a 244 s clip, T18f). Then **Polls**: create "Which topic next?" with 2-3 options; classmates open the menu page of the app, tap **Poll**, vote; watch the bars rise, then **Close**. | Live counts, closed poll; the video page shows the step (a **Cancel** button is available while the job is active, D36) |
 | 7:30-8:30 | Classmates + Presenter | Classmates open **Comments** and post a suggestion; Presenter opens `/lecturer/comments`; comments appear within a few seconds. | Newest comments first, no names |
@@ -69,6 +71,7 @@ If time runs short, cut in this order: F5, comments, poll, F4 display. Never cut
 | Tunnel down or URL not reachable | `cloudflared` exits, phones time out | Restart `cloudflared`, update `BASE_URL`, restart the app (1 min). If still down: plan B phone hotspot with `BASE_URL=http://<laptop IP>:<port>`. |
 | Code typed wrongly by many students | Many "Wrong code" messages | Remind them to type the code shown now (the current or previous one is accepted); after 5 attempts they scan again (D30, D33). |
 | YuNet model missing or corrupt | Upload shows "Head count is not available right now." | Show the message as the designed behaviour; continue; show the recorded photo-count screenshot (plan C) and give D from the rehearsal. Check `ls models/` during setup. |
+| Photo preview missing on the result page | N / D / status shown without a picture | Designed fallback (D41): D is stored; say so and continue. If the count looks wrong, ask the class to look up and take a new photo (it replaces D, D31). |
 | No API key | F5 shows the unavailable message | Show the message (designed behaviour, 503); explain the key is an environment variable; show a rehearsal screenshot of a real review. |
 | F4 not finished or failed (slow CPU, no key, model missing) | Status page not "done" at 9:30, or a plain failure message | Open the pre-made summary of the same clip (plan B file or an earlier finished job) and say it is the result of the same pipeline; never promise a time (NFR-13). |
 | LLM slow (> 30 s) | Spinner / no answer | Do F5 last; if no answer after 30 s, switch to the screenshot of the rehearsal review and move on. The call times out after 60 s with the same message. |
@@ -88,7 +91,8 @@ Optional step (D37, 30 s, only if time allows): a classmate who has just checked
   the cookies alone does not give a second check-in, but clearing all site data, a private tab or a second browser gives a
   new device (identifying the student is forbidden, D5); nicknames are not verified or unique.
 - The head count is an estimate (about 94 % recall and 96 % precision on the test photos, tools report); the alert
-  has a tolerance and is meant to prompt a look, not to decide.
+  has a tolerance (D42: up to `max(6, 10 % of N)` missing faces, e.g. N = 30 -> D from 24 to 34) and is meant to
+  prompt a look, not to decide; the boxes of the preview (D41) are there for that look.
 - The homework review page has no PIN in the demo (decision D31/OI-10); the cost is limited by the account limit.
 - Real-time is short polling every 1-3 s, not push; "offline" means a downloadable spreadsheet and comments posted
   later, not an offline-first app.

@@ -1,7 +1,7 @@
 # Software Requirements Specification (To Do 5)
 
 Covers R27. IEEE-830-inspired, kept short. Requirements are cited as R1-R37
-([requirements.md](requirements.md)), validated decisions as D1-D40 ([decisions.md](decisions.md); D5 and D26
+([requirements.md](requirements.md)), validated decisions as D1-D42 ([decisions.md](decisions.md); D5 and D26
 are superseded by D30; D31 records the design-level choices validated on 23/11; D32 is superseded by D33 (23/11), D37 (24/11) signs and mirrors the device token,
 which removes every network / IP check and makes the projected code 4 digits; D34 (23/11) closes D10 and specifies
 F4 for real recordings of any length), measured figures as sections of the [tools report](tools_report.md). Scope and schedule: [sow.md](sow.md).
@@ -21,7 +21,7 @@ and by the lecturer from a laptop (projector) and a phone (R12-R14). Features (R
 
 | Feature | Content | R | D |
 |---|---|---|---|
-| F1 Attendance (main) | Check-in with a rotating projector QR and a 4-digit projected code, photo head count with consistency alert, online table + CSV/XLSX | R1-R4 | D6-D8, D27, D30, D33 |
+| F1 Attendance (main) | Check-in with a rotating projector QR and a 4-digit projected code, photo head count with consistency alert, online table + CSV/XLSX | R1-R4 | D6-D8, D27, D30, D33, D41, D42 |
 | F2 Comments | Anonymous comments/suggestions, during class (real time) and after class | R5 | D4, D8, D29 |
 | F3 Polls | One poll open at a time, one question, 2-4 options, live results | R6 | D9, D28 |
 | F4 Video summary | Upload of a class recording of any length (PIN), local audio extraction and transcription in a background job, structured LLM summary, status page, download; media deleted, transcript not kept | R7, R8, R15, R16 | D10 (closed), D34 |
@@ -43,7 +43,7 @@ rejected (D30); a campus-network IP check was built, tested on real phones and r
 | Check-in | An attendance record: session, device token, nickname, time (D6, D30). |
 | Head count (D) | Number of faces detected by YuNet on a class photo (D7). |
 | N | Number of check-ins in the session (D7). |
-| Consistency alert | Automatic status "consistent" or "anomaly" computed from N and D (D7). |
+| Consistency alert | Automatic status "consistent" or "anomaly" computed from N and D (D7, tolerance amended by D42). |
 | Nickname | Self-chosen display name entered once per device; never a real name or ID (D6). |
 | Device token | Random value, signed by the server (HMAC-SHA256) and mirrored on the phone in a server-set cookie, `localStorage` and `IndexedDB` (D37, amending D31 OI-4), that identifies a device without personal data; binds the check-in window and limits check-in to one per device per session (D6, D30). |
 | Lecturer PIN | Single secret from an environment variable that unlocks lecturer pages (D22). |
@@ -219,20 +219,30 @@ without a correct code does not change the table or N; the table and its JSON ha
 **FR-1.15 Photo head count.** The lecturer shall upload or shoot a class photo for a session; the system shall
 count faces with YuNet on the whole image, score threshold 0.4 (configurable), and store D with the session (a new
 photo for the same session replaces D, D31, OI-5); the
-page shall advise taking the photo when students look up.
-P: MUST-MAIN. Trace: R2, D7, tools report 2.5. AC: on a non-personal test image with a known number of faces, D
-is within the tolerance of D25; the threshold default is 0.4; a second photo replaces the first D.
+page shall ask the lecturer to have everyone look up before taking the photo (D42). The result page shall show the
+photo once with a green box on each detected face (detection only, never recognition), D being the number of boxes
+(D41).
+P: MUST-MAIN. Trace: R2, D7, D41, D42, tools report 2.5. AC: on a non-personal test image with a known number of faces, D
+is within the tolerance of D25; the threshold default is 0.4; a second photo replaces the first D; the "look up" hint
+is on the photo page; after an upload the result page shows an inline image with the caption "Shown once, not saved.
+Green boxes = detected faces."; if the preview cannot be drawn, N / D / status are still shown.
 
 **FR-1.16 Consistency alert.** The system shall display "checked in N / detected D / consistent|anomaly", where
-"consistent" holds if `N - max(7, ceil(0.15 * N)) <= D <= N + max(4, ceil(0.10 * N))`, otherwise "anomaly".
-P: MUST-MAIN. Trace: R2, D7, tools report 2.5.3. AC: N = 45: D = 37 anomaly, 38 consistent, 50 consistent,
-51 anomaly; N = 10: D = 2 anomaly, 3 and 14 consistent, 15 anomaly.
-Documented limit: for N about 45, fewer than about 7 check-ins of absent people stay inside the measurement noise.
+"consistent" holds if `N - max(6, ceil(0.10 * N)) <= D <= N + max(4, ceil(0.10 * N))`, otherwise "anomaly" (D42;
+the D7 missing side was `max(7, ceil(0.15 * N))`). An anomaly is an alert, not an accusation: it names no one.
+P: MUST-MAIN. Trace: R2, D7, D42, tools report 2.5.3. AC: N = 45 (39..50): D = 38 anomaly, 39 consistent,
+50 consistent, 51 anomaly; N = 10 (4..14): D = 3 anomaly, 4 and 14 consistent, 15 anomaly; N = 30 (24..34): D = 23
+anomaly, 24 and 34 consistent, 35 anomaly; N = 2: D = 1 consistent.
+Documented limit (D42): for N = 30, check-ins of absent people become visible from 7 (D7: 8); fewer stay inside the
+measurement noise. On the 4 measured class photos the margin to the worst observed miss (-6) is 0.
 
 **FR-1.17 Photo privacy, no manual correction.** The photo shall be processed in memory and discarded; only D
-is stored. The lecturer shall not be able to edit D.
-P: MUST-MAIN. Trace: R2, R16, D7, D21. AC: after an upload no image file exists on disk and the database holds
-only the number; no edit-count route exists.
+is stored. The annotated preview of FR-1.15 shall be built in memory and inlined once in the response, never
+written to a file or the database, never given a URL and never logged; the response shall carry
+`Cache-Control: no-store` (D41). The lecturer shall not be able to edit D.
+P: MUST-MAIN. Trace: R2, R16, D7, D21, D41. AC: after an upload no image file exists on disk and the database holds
+only the number; the photo responses carry `Cache-Control: no-store`; reloading the page shows no image; no
+edit-count route exists.
 
 **FR-1.18 Export (offline spreadsheet).** The lecturer shall download the attendance as CSV and as XLSX, one row
 per check-in with the columns "Session date (Jerusalem time)", "Nickname", "Checked in at (Jerusalem time)" (no IP, no network column, D33), the last one as date and time "YYYY-MM-DD HH:MM:SS" (D36-c); plus a

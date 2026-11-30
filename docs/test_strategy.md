@@ -1,9 +1,9 @@
 # Test Strategy (To Do 9)
 
 Covers R32 ("a testing strategy that addresses the classes of To Do 7"). Built from the [design](design.md)
-(classes of section 3, exceptions of 3.8, tasks T1-T23 of section 7 (T18 = T18a-T18f)), the [SRS](srs.md) (FR-x.y, NFR-n, error table
-of section 5), the [use cases](use_cases.md) (UC-1 to UC-14), the validated decisions D1-D40
-([decisions.md](decisions.md); D25 = test tooling, D7 = consistency rule, D30 / D31 = check-in rules, D33 = no network filter, 4-digit code, D34 = F4 video summary, D36 = F4 duration cap / cancel / retries / export date, D37 = signed device token, D38 = UI redesign, D39 = one-click launcher) and the
+(classes of section 3, exceptions of 3.8, tasks T1-T24 of section 7 (T18 = T18a-T18f)), the [SRS](srs.md) (FR-x.y, NFR-n, error table
+of section 5), the [use cases](use_cases.md) (UC-1 to UC-14), the validated decisions D1-D42
+([decisions.md](decisions.md); D25 = test tooling, D7 = consistency rule, D30 / D31 = check-in rules, D33 = no network filter, 4-digit code, D34 = F4 video summary, D36 = F4 duration cap / cancel / retries / export date, D37 = signed device token, D38 = UI redesign, D39 = one-click launcher, D41 = annotated photo preview, D42 = tighter photo tolerance) and the
 [tools report](tools_report.md). Class, port, method and exception names are exactly those of `design.md`.
 
 ## 1. Approach
@@ -37,7 +37,7 @@ flowchart LR
 | Fake | Port | Behaviour |
 |---|---|---|
 | `FakeClock` | `Clock` | `now()` returns a stored float; `set(t)`, `advance(seconds)` |
-| `FakeHeadCounter` | `HeadCounter` | Returns a preset count, or raises a preset `UnreadablePhotoError` / `DetectorUnavailableError`; records the call count |
+| `FakeHeadCounter` | `HeadCounter` | `detect_faces` returns a `FaceDetection` with preset boxes (or `count` dummy boxes), `count_faces` its length; or raises a preset `UnreadablePhotoError` / `DetectorUnavailableError`; records the call count |
 | `FakeLLMClient` | `LLMClient` | Returns a preset text (or a function of the prompt), or raises `LLMUnavailableError`; records `system`, `prompt`, `max_tokens` |
 | `FakeRepoFetcher` | `RepoFetcher` | Real `normalize_url` rules; `fetch` returns a preset `RepoExtract` per URL or raises `RepoUnavailableError`; records `(url, max_chars)` |
 | `FakeTranscriber` | `Transcriber` | Returns a preset `Transcript` or raises `UnreadableVideoError` / `TranscriptionUnavailableError`; reports progress (T18) |
@@ -187,53 +187,80 @@ Type: unit on a temp DB (`db` fixture); doubles: none. All return frozen datacla
   `projector_state()` -> `check_in_url` starts with `f"{BASE_URL}/c/"` and its token passes `verify_qr`; `code`
   matches `^\d{3}$`; at `t0 + 10` the URL differs, at `t0 + 5` the code may differ, the URL not (FR-1.5, FR-1.8);
   closed session -> `None` (FR-1.13). `record_head_count(id, b"img")` with `FakeHeadCounter(40)` and N = 45 ->
-  `SessionSummary` with D 40 and status "consistent"; a second photo with 30 replaces D (OI-5) -> "anomaly";
+  `HeadCountOutcome` whose `summary` has D 40 and status "consistent" and whose `detection` has 40 boxes (D41); a second photo with 30 replaces D (OI-5) -> "anomaly";
   `summary(id)` before any photo -> `consistency is None`.
 - **Errors:** second `open_session()` -> `SessionAlreadyOpenError` "A session is already open. Close it first.";
   `FakeHeadCounter` raising `UnreadablePhotoError` / `DetectorUnavailableError` -> same error propagated and the
   stored D unchanged.
 - **Privacy:** the service has no method that sets D by hand (asserted on the public attribute list, FR-1.17).
-- **Trace:** FR-1.1, FR-1.5, FR-1.8, FR-1.13-FR-1.17, D7, D27; T5, T6, T10, T11.
+- **Trace:** FR-1.1, FR-1.5, FR-1.8, FR-1.13-FR-1.17, D7, D27, D41; T5, T6, T10, T11, T24.
 
-#### `ConsistencyResult` (D7)
-- **Responsibility:** pure rule `lower = N - max(7, ceil(0.15 N))`, `upper = N + max(4, ceil(0.10 N))`.
-  **Type:** unit, exhaustive. **Doubles:** none.
+#### `ConsistencyResult` (D7, amended by D42)
+- **Responsibility:** pure rule `lower = N - max(6, ceil(0.10 N))` (D42; was `max(7, ceil(0.15 N))` under D7),
+  `upper = N + max(4, ceil(0.10 N))`. **Type:** unit, exhaustive. **Doubles:** none.
 - **Key and boundary cases** (`evaluate(n, d)`; each row tests `lower - 1`, `lower`, `upper`, `upper + 1` when
-  `lower - 1 >= 0`). The rows cover both floors (`max(7, ...)` active up to N = 46, `max(4, ...)` up to N = 40) and the
-  switch points (N = 46/47 for the lower bound, N = 40/41 for the upper bound):
+  `lower - 1 >= 0`). The rows cover both floors (`max(6, ...)` active up to N = 60, `max(4, ...)` up to N = 40) and the
+  switch points (N = 60/61 for the lower bound, N = 40/41 for the upper bound):
 
 | N | lower | upper | anomaly below | consistent | anomaly above |
 |---|---|---|---|---|---|
-| 0 | -7 | 4 | - | 0, 4 | 5 |
-| 1 | -6 | 5 | - | 0, 5 | 6 |
-| 7 | 0 | 11 | - | 0, 11 | 12 |
-| 8 | 1 | 12 | 0 | 1, 12 | 13 |
-| 10 | 3 | 14 | 2 | 3, 14 | 15 |
-| 40 | 33 | 44 | 32 | 33, 44 | 45 |
-| 41 | 34 | 46 | 33 | 34, 46 | 47 |
-| 45 | 38 | 50 | 37 | 38, 50 | 51 |
-| 46 | 39 | 51 | 38 | 39, 51 | 52 |
-| 47 | 39 | 52 | 38 | 39, 52 | 53 |
-| 60 | 51 | 66 | 50 | 51, 66 | 67 |
+| 0 | -6 | 4 | - | 0, 4 | 5 |
+| 1 | -5 | 5 | - | 0, 5 | 6 |
+| 2 | -4 | 6 | - | 0, 1, 6 | 7 |
+| 8 | 2 | 12 | 1 | 2, 12 | 13 |
+| 10 | 4 | 14 | 3 | 4, 14 | 15 |
+| 20 | 14 | 24 | 13 | 14, 24 | 25 |
+| 30 | 24 | 34 | 23 | 24, 34 | 35 |
+| 40 | 34 | 44 | 33 | 34, 44 | 45 |
+| 41 | 35 | 46 | 34 | 35, 46 | 47 |
+| 45 | 39 | 50 | 38 | 39, 50 | 51 |
+| 46 | 40 | 51 | 39 | 40, 51 | 52 |
+| 47 | 41 | 52 | 40 | 41, 52 | 53 |
+| 60 | 54 | 66 | 53 | 54, 66 | 67 |
+| 61 | 54 | 68 | 53 | 54, 68 | 69 |
 
 - **Oracle test:** for every N in 0..200 and D in 0..N+30, `consistent` equals the integer formula
-  `n - max(7, -(-15*n // 100)) <= d <= n + max(4, -(-10*n // 100))` (guards against float rounding in `ceil`).
+  `n - max(6, -(-10*n // 100)) <= d <= n + max(4, -(-10*n // 100))` (guards against float rounding in `ceil`);
+  `test_head_count_extra.py` has a second oracle written from the decision text.
 - `label()` -> `"consistent"` / `"anomaly"`; the object is frozen (assignment raises).
-- **Trace:** FR-1.16, D7, tools report 2.5.3; T11 (rows N = 45 and N = 10 are the T11 / FR-1.16 acceptance values).
+- **D42 checks** (`test_d41_d42.py`): constants `MIN_MISSING = 6`, `MISSING_RATIO_PERCENT = 10`, extra side
+  unchanged (4, 10); the D42 examples N = 20 / 30 / 45 / 10 / 2 with their bounds; 2 check-ins / 1 face is
+  "consistent" (D40 rehearsal case).
+- **Trace:** FR-1.16, D7, D42, tools report 2.5.3; T11, T24 (rows N = 45, N = 10 and N = 30 are the FR-1.16
+  acceptance values).
 
 #### `HeadCounter` (port) and `YuNetHeadCounter`
-- **Responsibility:** count faces on image bytes in memory. **Type:** unit; real-model tests marked
+- **Responsibility:** detect faces on image bytes in memory (`detect_faces` -> `FaceDetection`, `count_faces` =
+  number of boxes, D41). **Type:** unit; real-model tests marked
   `@pytest.mark.model` and skipped if `YUNET_MODEL_PATH` does not exist (model file is git-ignored, A5).
 - **Key cases:** `FakeHeadCounter` satisfies the port. Real model: a synthetic 4000 x 3000 blank image (generated
   with numpy in the test) -> 0 faces, no error, input resized (long side 2000); default threshold 0.4 from `Config`;
   the non-personal sample image of section 4 -> count within +/- 20 % of its recorded count (D25) and timed under 1 s
-  (`time.perf_counter`, NFR-3); 4 threads calling `count_faces` at once -> same count each (lock).
+  (`time.perf_counter`, NFR-3); 4 threads calling `count_faces` at once -> same count each (lock); `frame_size` is
+  the size of the resized frame; the fake returns boxes and a count that match.
 - **Errors:** `b"not an image"` and `b""` -> `UnreadablePhotoError` "We could not read this photo. Please try
   another one."; model path that does not exist -> `DetectorUnavailableError` "Head count is not available right
   now." (runs without the model file).
 - **Privacy:** after `count_faces`, no new file in `tmp_path`, `instance/` or `tempfile.gettempdir()` (directory
   listing before / after, FR-1.17).
-- **Trace:** FR-1.15, FR-1.17, NFR-3, D7, D21, D25; T11.
+- **Trace:** FR-1.15, FR-1.17, NFR-3, D7, D21, D25, D41; T11, T24.
+
+#### `annotate_faces()` (function, D41) and the photo preview
+- **Responsibility:** JPEG bytes of the photo with a green box per detected face, built in memory; the photo route
+  inlines it once as a `data:image/jpeg;base64,...` URI with `Cache-Control: no-store`. **Type:** unit + integration
+  (Flask test client, `FakeHeadCounter`, synthetic image generated in the test, never a class photo).
+- **Key cases** (`test_d41_d42.py`): green pixels where a box was given and the image downscaled to a long side of
+  at most 1280 px; no green with no face; real detection then annotation round trip (`model`); the result page
+  inlines the preview with the caption "Shown once, not saved. Green boxes = detected faces."; every photo response
+  (GET and POST) has `Cache-Control: no-store`; a reload (GET) shows no image; the "look up" hint on the photo page
+  before and after an upload (D42).
+- **Errors:** unreadable bytes -> `UnreadablePhotoError`; when drawing fails (undecodable bytes with a fake counter,
+  or an unexpected exception) the page still shows N / D / status without a picture, D is stored, and only the
+  exception type is logged.
+- **Privacy:** no image bytes in the database, no file written during the upload, the preview never appears in the
+  logs (FR-1.17).
+- **Extra cases:** `test_d41_d42_extra.py` (written independently by the tester).
+- **Trace:** FR-1.15, FR-1.17, D41, D42; T24.
 
 #### `qr_png_data_uri()` (function)
 - **Key cases:** result starts with `data:image/png;base64,`; the base64 PNG decoded with OpenCV `QRCodeDetector`
@@ -453,7 +480,7 @@ verbatim in the response body.
 | UC-1 Open session | `POST /lecturer/sessions` -> redirect to `/lecturer/projector`; `GET /api/projector` -> JSON with a PNG data URI decoding to `https://test.example/c/...` and a 4-digit code; FakeClock +10 s -> new QR, +5 s -> new code | session already open -> "A session is already open. Close it first."; no PIN -> redirect; no page contains `getUserMedia` (no camera access, FR-1.5) | `test_lecturer_routes.py`, `test_t5_extra.py`, `test_projector.py` |
 | UC-2 Check in | `GET /c/<token>` (first device) -> page with nickname field, warning "Do not use your real name or ID", `inputmode="numeric"` code field, Confirm; `POST /checkin` -> "You are checked in"; second session, same cookie -> no nickname field, "Hello BlueFox"; scan + confirm each answered in < 1 s (`perf_counter`, NFR-4) | the same check-in succeeds whatever `REMOTE_ADDR` and `CF-Connecting-IP` are (T20); on a fresh database with no setting the check-in succeeds; code with 3 or 5 digits, spaces or non-ASCII digits -> wrong-code message and counts as an attempt (T21); QR +15.001 s -> expired message; window +60.001 s -> time ran out; wrong code -> wrong-code message; 6th attempt -> "Too many tries. Scan the QR code again."; empty / 31-char nickname -> nickname message; checked-in device scans again -> "You are already checked in for this class."; closed session -> "Attendance for this class is closed."; `GET /checkin` without token: no session -> `NoOpenSessionError` "There is no attendance check-in right now." (404), open session -> "Scan the QR code on the projector." | `test_student_routes.py`, `test_student_routes_extra.py` |
 | UC-3 Close session | `POST /lecturer/sessions/close` -> `GET /api/projector` has no QR and no code | scan after close and confirm of a window opened before close -> "Attendance for this class is closed." | `test_lecturer_routes.py`, `test_t5_extra.py` |
-| UC-4 Head count | `POST /lecturer/sessions/<id>/photo` (multipart, `FakeHeadCounter(40)`, N = 45) -> "checked in 45 / detected 40 / consistent"; page shows the "look up" advice; second photo replaces D | `FakeHeadCounter` raising -> "We could not read this photo. Please try another one." / "Head count is not available right now."; no file left on disk; no route edits D (route list check) | `test_head_count.py`, `test_head_count_extra.py` |
+| UC-4 Head count | `POST /lecturer/sessions/<id>/photo` (multipart, `FakeHeadCounter(40)`, N = 45) -> "checked in 45 / detected 40 / consistent"; page shows the "look up" hint (D42); the result page inlines one annotated preview with its caption, `Cache-Control: no-store`, gone on reload (D41); second photo replaces D | `FakeHeadCounter` raising -> "We could not read this photo. Please try another one." / "Head count is not available right now."; preview cannot be drawn -> figures without picture; no file left on disk; no route edits D (route list check) | `test_head_count.py`, `test_head_count_extra.py`, `test_d41_d42.py`, `test_d41_d42_extra.py` |
 | UC-5 Table and export | after a check-in, `GET /api/sessions/<id>/attendance` lists it, N + 1, on the next poll; an open window without a right code leaves N unchanged; the three export routes return attachments whose rows equal the JSON | no PIN -> redirect; no route creates a check-in without scan and code (route list check, FR-1.18) | `test_attendance_api.py`, `test_attendance_api_extra.py`, `test_export.py`, `test_export_extra.py` |
 | UC-6 (removed by D33) | `GET` and `POST /lecturer/allow-list` with the PIN -> 404; no link on the lecturer page | - | `test_t20_no_network.py` |
 | UC-7 Post comment | `POST /comments` without login and without session -> "Thanks, sent anonymously."; stored row has text and time only | blank -> "Please write something before sending."; 501 chars -> "Please keep your comment under 500 characters." | `test_comments.py`, `test_comments_extra.py` |
@@ -506,7 +533,7 @@ are added here. Results are written in `docs/results.md`.
 | M4 | Campus Wi-Fi reaches `*.trycloudflare.com` | page opens from a phone | D13, A2 |
 | M5 | Same flow on Wi-Fi and on mobile data (D33) | both check in with the same 4-digit flow; no network column in the live table or export | FR-1.8, NFR-1, D33 |
 | M6 | Plan B: phone hotspot, `http://<laptop-ip>` in the QR, iPhone and Android | camera opens the plain-HTTP link; check-in works | NFR-9, D13 |
-| M7 | Head count on a fresh photo of the real room with the lecturer's phone | D shown with the status in < 1 s; photo not stored | FR-1.15, NFR-3 |
+| M7 | Head count on a fresh photo of the real room with the lecturer's phone, everyone asked to look up | D shown with the status in < 1 s; the annotated preview (green boxes) readable on the phone and the projector; a reload shows no image; photo not stored | FR-1.15, FR-1.17, NFR-3, D41, D42 |
 | M8 | `attendance.xlsx`, `checkins.csv`, `summary.csv` opened in Excel or Numbers | two sheets, rows equal the live table, readable dates and nicknames | FR-1.18, UC-5 |
 | M9 | Rehearsal with several browser tabs and 2-3 phones: comment, poll, review | comment and vote visible on the lecturer page within 5 s; review shown | NFR-2, NFR-5, D25 |
 | M10 | One real LLM call and one real GitHub download (T15, T16) | answer received; download recorded in the tools report | D12, OI-13 |
@@ -535,7 +562,7 @@ are added here. Results are written in `docs/results.md`.
 | T7 | `test_checkin_service.py` | every boundary and error of 2.2 `CheckInService` passes |
 | T8 | `test_student_routes.py`, `test_student_routes_extra.py`, `test_checkin_extra.py` | UC-2 row passes, cookie flags checked |
 | T10 | `test_attendance_api.py`, `test_attendance_api_extra.py` | UC-5 live part passes |
-| T11 | `test_consistency.py`, `test_head_count.py`, `test_head_count_extra.py` | D7 table + oracle, errors, no file written; `model` tests pass when the model is present |
+| T11 | `test_consistency.py`, `test_head_count.py`, `test_head_count_extra.py` | D7 table (D42 values since T24) + oracle, errors, no file written; `model` tests pass when the model is present |
 | T12 | `test_export.py`, `test_export_extra.py` | round trips equal the table; 3 / 4 export columns; no IP / token |
 | T13 | `test_polls.py`, `test_polls_extra.py` | UC-9-UC-11 rows pass |
 | T14 | `test_comments.py`, `test_comments_extra.py` | UC-7, UC-8 rows pass |
@@ -548,6 +575,7 @@ are added here. Results are written in `docs/results.md`.
 | D37 | `test_d37_device_marker.py`, `test_concurrent_checkins.py` | cases listed in 2.8; 50 simultaneous devices give 50 rows, same device 10 threads gives 1 |
 | D38 | `test_t22_*.py` (see 2.9) | UI contract strings, states, node-run scripts; M13 manual |
 | D39 | `test_launcher.py` | see 2.9 |
+| T24 (D41, D42) | `test_d41_d42.py`, `test_d41_d42_extra.py`, updated `test_consistency.py`, `test_head_count_extra.py` | cases of 2.4 `annotate_faces()` and `ConsistencyResult` pass; full suite green |
 | hardening | `test_redteam_fixes.py` | `strip_invisible` and invisible-only nickname refused; XLSX export survives a control character; photo above 40 MP refused before decoding; 25 MB upload cap; werkzeug log silenced; `X-Frame-Options` / `nosniff` on every response; `SameSite=Lax` cookies; glued peer names masked, unrelated words not (T4, T7-T9, T11, T12, T17; design 2.1) |
 | T20 | `test_t20_no_network.py` | acceptance tests 1-12 of design section 7 pass (no IP read, allow-list gone, new schema, old database untouched) |
 | T21 | `test_t21_four_digit_code.py` | acceptance tests 1-8 of design section 7 pass (format, strict input, rotation, P1, P2) |
@@ -571,9 +599,9 @@ Before the demo: full suite green, coverage report taken, M1-M10 done (or the fa
 | FR-1.12 | `CheckInService` one per device, `CheckInRepository` `UNIQUE`; D37: `test_d37_device_marker.py`, `test_concurrent_checkins.py` | UC-2 (1d); M12 |
 | FR-1.13 | `SessionService.close_session`, `CheckInService` closed session | UC-3 |
 | FR-1.14 | `SessionService.summary` | UC-5 |
-| FR-1.15 | `YuNetHeadCounter`, `SessionService.record_head_count` | UC-4; M7 |
-| FR-1.16 | `ConsistencyResult` (table + oracle) | UC-4 |
-| FR-1.17 | `YuNetHeadCounter` no file, `SessionService` no manual D | UC-4; `test_t20_no_network.py`, `test_db.py`, `test_export.py` |
+| FR-1.15 | `YuNetHeadCounter`, `SessionService.record_head_count`, `annotate_faces` (D41) | UC-4; `test_d41_d42.py`, `test_d41_d42_extra.py`; M7 |
+| FR-1.16 | `ConsistencyResult` (table + oracle, D42) | UC-4; `test_d41_d42.py` |
+| FR-1.17 | `YuNetHeadCounter` no file, `SessionService` no manual D, preview `no-store` / not stored / not logged (D41) | UC-4; `test_t20_no_network.py`, `test_db.py`, `test_export.py`, `test_d41_d42.py` |
 | FR-1.18 | `AttendanceExporter` | UC-5; M8 |
 | FR-2.1-FR-2.4 | `CommentService`, `CommentRepository` | UC-7, UC-8; M9 |
 | FR-3.1-FR-3.4 | `PollService`, `PollRepository` | UC-9, UC-10, UC-11; M9 |

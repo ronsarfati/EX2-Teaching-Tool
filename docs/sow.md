@@ -1,6 +1,6 @@
 # Statement of Work (To Do 4)
 
-Covers R26. Requirements are cited as R1-R37 ([requirements.md](requirements.md)), validated decisions as D1-D40
+Covers R26. Requirements are cited as R1-R37 ([requirements.md](requirements.md)), validated decisions as D1-D42
 ([decisions.md](decisions.md); D5 and D26 are superseded by D30).
 
 ## 1. Purpose and background
@@ -14,7 +14,7 @@ implementation is secondary and composes existing tools rather than coding from 
 
 | # | Objective | R / D |
 |---|---|---|
-| O1 | Attendance (main feature): check-in from the phone (projector QR + 4-digit code), automatic photo head count with a consistency alert, online table + offline CSV/XLSX | R1-R4, D6-D8, D30 |
+| O1 | Attendance (main feature): check-in from the phone (projector QR + 4-digit code), automatic photo head count with a consistency alert, online table + offline CSV/XLSX | R1-R4, D6-D8, D30, D41, D42 |
 | O2 | Comments and suggestions, real time and asynchronous | R5, D4, D8 |
 | O3 | On-the-spot KISS polls | R6, D9 |
 | O4 | ML summary of a recorded class video, better than the Zoom automatic summary | R7, R8, D34 (closes D10): upload of a recording of any length, local transcription in a background job, structured summary |
@@ -59,7 +59,7 @@ head count (D7).
 
 ## 5. Approach
 
-- **Design first:** requirements (R1-R37) and validated decisions (D1-D40) precede SRS, use cases and design; code
+- **Design first:** requirements (R1-R37) and validated decisions (D1-D42) precede SRS, use cases and design; code
   only implements what is designed (R17).
 - **Compose existing tools:** Flask, `qrcode`, OpenCV YuNet, `ffmpeg`, faster-whisper, Anthropic SDK, `openpyxl`,
   `cloudflared`, each tested for real in the tools report before adoption (R18, R25, D15).
@@ -80,7 +80,7 @@ head count (D7).
 | 27/11 | F5 homework review, then F4 video summary (D34, T18a-T18f; done 23/11, real trial T18f) |
 | 28/11 | Quality review, fixes, tests on real phones through the tunnel |
 | 29/11 | Demo data and script with plan B, full rehearsal, results description, final verification (To Do 11-12) |
-| 30/11 | Margin; the student submits the repository link (To Do 2) |
+| 30/11 | Margin; annotated photo preview and tighter tolerance (D41, D42, T24); the student submits the repository link (To Do 2) |
 
 ## 7. Roles
 
@@ -98,7 +98,7 @@ head count (D7).
 - Demo hosted on the student's laptop, exposed by a Cloudflare quick tunnel (D13); permanent hosting is not required and Vercel was rejected (D40).
 - Students may be on the university Wi-Fi or on mobile data; the check-in does not depend on the network (D33).
 - An Anthropic API key is available for F4/F5; without it F1-F3 still run and F4/F5 show a plain error (D12, D23). F4 also needs `ffmpeg` and a one-time download of the Whisper `small` model (about 460 MB, D34).
-- Individual work (D20); deadline 30/11/2026 (D16); the class demo date is still to be confirmed (D17).
+- Individual work (D20); deadline 30/11/2026 (D16); the class demo date (D17) is expected on 15 December 2026, to be confirmed.
 
 ## 9. Risks and mitigations
 
@@ -108,7 +108,7 @@ head count (D7).
 | Classroom network or tunnel fails | Plan B: phone hotspot over HTTP (no in-page camera needed); plan C: recorded rehearsal; QR codes encode the configured base URL | D13 |
 | Check-in takes too long or distracts the class (lecturer's concern) | One click for the lecturer; every student scans the same projector QR in parallel; 1-minute window to type the code; whole-class duration measured live and reported | D17, D30 |
 | A remote student checks in with a live accomplice who relays the QR and the code | Residual risk accepted (D33): code changes every 5 s, 1-minute window, 5 attempts, one check-in per device; the photo consistency alert flags the gap (D7 limit applies). Guessing the code by rescanning needs about 5,000 tries on average | D7, D30, D33 |
-| Head count misses hidden faces | Measured recall ~94 %, precision ~96 % on 4 provided photos (tools report 2.5); asymmetric consistency alert; advice to shoot when students look up; limit stated (fraud under ~7 absent check-ins for N ≈ 45 stays in the noise) | D7 |
+| Head count misses hidden faces | Measured recall ~94 %, precision ~96 % on 4 provided photos (tools report 2.5); asymmetric consistency alert; missing-side tolerance `max(6, ceil(0.10 * N))` (D42); the photo page asks everyone to look up; the result page shows the photo once with a box on each detected face, never stored, so a false alert can be checked (D41); limit stated (for N = 30, fewer than 7 absent check-ins stay in the noise) | D7, D41, D42 |
 | LLM API unavailable, slow or costly | Short capped inputs; one call per request; plain error message, no canned output; model configurable by env var | D11, D12, D23 |
 | F4 too slow live | Background job, one at a time; no time promised (NFR-13); measured 70 s for a 244 s clip with `small` (T18f), roughly 15-20 min for 90 min; the demo starts a short clip during the polls and keeps a pre-made summary as plan B; upload on localhost (the free tunnel limits a request to about 100 MB) | D34 |
 
@@ -117,7 +117,7 @@ head count (D7).
 | # | Criterion | R |
 |---|---|---|
 | A1 | A student checks in from a phone browser (native camera, 4-digit code, no install) and appears in the lecturer's live list | R1, R14, D30, D33 |
-| A2 | A class photo returns a head count and a consistent/anomaly status next to the number of check-ins; the photo is not stored | R2, R16, D7 |
+| A2 | A class photo returns a head count and a consistent/anomaly status next to the number of check-ins, with a one-time annotated preview; neither the photo nor the preview is stored | R2, R16, D7, D41, D42 |
 | A3 | The lecturer sees the attendance table online and downloads it as CSV/XLSX | R3, D8 |
 | A4 | A comment posted from a phone appears on the lecturer page within 5 s; a comment posted outside a session is visible later | R5, D4, D8 |
 | A5 | The lecturer creates a poll, students vote from phones, live results are shown | R6, D9 |

@@ -45,9 +45,12 @@ F4 (video summary) was first deferred (D10) and is implemented since D34 (23/11)
     local Wi-Fi bubble and a campus-IP filter were studied and rejected (D30, D33).
     Residual risk (D33): a remote student helped by an accomplice in the room can still check in; the photo
     consistency alert below is the room-level check. Guessing the code by rescanning needs about 5,000 tries on average.
-  - *Photo head count as a global check* (D7): the lecturer uploads a class photo; OpenCV **YuNet** counts faces only
-    (no identification) and the app shows "checked in N / detected D" with an automatic **consistent / anomaly**
-    alert. The photo is processed in memory and **discarded**.
+  - *Photo head count as a global check* (D7, D41, D42): the lecturer asks everyone to look up and uploads a class
+    photo; OpenCV **YuNet** counts faces only (no identification) and the app shows "checked in N / detected D" with
+    an automatic **consistent / anomaly** alert ("consistent" if
+    `N - max(6, ceil(0.10 * N)) <= D <= N + max(4, ceil(0.10 * N))`, e.g. N = 45 -> D from 39 to 50). The result page
+    shows the photo once with a green box on each detected face, so the lecturer can tell missed faces from real
+    absences. The photo and this preview are processed in memory and **discarded**.
   - *Spreadsheet* (D8): live table on the lecturer page (online) and CSV/XLSX download (offline). Columns: session
     date, nickname, check-in time (D6). No client IP address is read or stored (D21, D33).
 - **F2 Comments** (D8): real time (visible on the lecturer page within a few seconds, D4) and asynchronous (posted
@@ -170,7 +173,7 @@ Optional demo data (fictional nicknames only, no network, no API key; existing f
 | To Do | Deliverable | Location | Status |
 |---|---|---|---|
 | — | Requirements R1-R37 | [docs/requirements.md](docs/requirements.md) | Done |
-| — | Validated decisions D1-D40 | [docs/decisions.md](docs/decisions.md) | Done |
+| — | Validated decisions D1-D42 | [docs/decisions.md](docs/decisions.md) | Done |
 | 1 | Repository, problem and scope | this README | Done |
 | 2 | Repository link submitted via the course form | (by the student) | Done |
 | 3 | Tools report, every tool tested for real | [docs/tools_report.md](docs/tools_report.md) | Done |
@@ -190,7 +193,8 @@ Optional demo data (fictional nicknames only, no network, no API key; existing f
   images only (R16, D21).
 - The files provided for the course (participant list, class photos, class video, list of homework repositories)
   are used **locally only**; only aggregate numbers (e.g. head-count accuracy) are reported.
-- Class photos taken during the demo are processed in memory and discarded; only the count is kept (D7).
+- Class photos taken during the demo are processed in memory and discarded; only the count is kept (D7). The
+  annotated preview is shown once, never saved (`Cache-Control: no-store`, D41).
 - Secrets (API keys, lecturer PIN) live in a git-ignored `.env`; a `.env.example` with placeholders is provided (D12, D22).
 
 ## 6. Tools used

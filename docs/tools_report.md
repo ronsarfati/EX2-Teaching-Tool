@@ -23,7 +23,7 @@ parameters change (see 2.2).
 | 2 | Rotating attendance tokens: new QR every 10 s, accepted if <= 15 s old at server arrival (R1, D30) | stdlib `hmac` (+ `itsdangerous` as alternative) | Python 3.13 stdlib / itsdangerous 2.2.0 | tested with a 10 s window: fresh token accepted; tampered and 11 s old tokens rejected (real 11 s wait); window is a parameter | ADOPT stdlib `hmac` |
 | 3 | QR generation (server) (R1, D30) | `qrcode` | 8.2 | 3/3 QR codes decoded back identically (OpenCV) | ADOPT |
 | 4 | QR scanning on the student's phone (R1, D30) | Phone's **native camera app** (QR encodes the check-in URL; no library on the phone) | iOS / Android built-in | not testable by an agent (needs real phones, Section 3); alternative jsQR evaluated: 3/3 clean + 5/5 degraded QR decoded under Node | ADOPT native camera, phone test pending (manual); jsQR not adopted |
-| 5 | Photo head count (R2, D7) | OpenCV YuNet face detector, full image, threshold 0.4 | OpenCV 5.1.0.95, model 2023mar | on 4 photos checked box by box: recall 94 %, precision 96 %, mean count error 2.5 people, < 0.1 s/photo; tiling tested and rejected | ADOPT YuNet + alert tolerance (2.5.3); YOLO rejected |
+| 5 | Photo head count (R2, D7) | OpenCV YuNet face detector, full image, threshold 0.4 | OpenCV 5.1.0.95, model 2023mar | on 4 photos checked box by box: recall 94 %, precision 96 %, mean count error 2.5 people, < 0.1 s/photo; tiling tested and rejected | ADOPT YuNet + alert tolerance (2.5.3, D42); YOLO rejected |
 | 6 | Video transcription (R7, D34) | faster-whisper `small` (default since D34; `base` for speed) | 1.2.1 (CTranslate2 4.9.1) | m21.mp4: Hebrew detected (p=0.94-0.96); 150 s English test audio: WER 1.5 % (`small`), 25 s; T18f: 244 s Hebrew lecture clip transcribed in about 54 s (`small`) | ADOPT (pin `av<17`) |
 | 7 | LLM summary / homework review (R7-R10, D12) | Anthropic Python SDK + Claude | anthropic 2.12.0 | 1 real call: 3.5 s, 107 in / 92 out tokens | ADOPT |
 | 8 | Offline spreadsheet (R3, D8) | `openpyxl` (XLSX) + stdlib `csv` | 3.1.5 | XLSX and CSV written and read back identically | ADOPT |
@@ -223,20 +223,29 @@ Measured error of the recommended configuration (full image, threshold 0.4) on t
 from **-6 to +3** (from -15 % to +7 %). The detector undercounts more than it overcounts (hidden faces), so the
 tolerance is asymmetric.
 
-- **Recommended rule:** "consistent" if `N - max(7, ceil(0.15 * N)) <= D <= N + max(4, ceil(0.10 * N))`, otherwise
-  "anomaly". Example: N = 45 gives consistent for D from 38 to 50.
-- **False alerts on the provided photos** (assuming N = true number present): **0 of 4** refined photos, with
-  threshold 0.4 and also with the baseline 0.6 (worst case p1: -7, exactly at the limit). The safety margin is 1
-  person below the worst observed error. On the other 12 photos no exact reference exists, so no false alert rate
-  is claimed. As a cross-check, photos taken minutes apart in the same session differ by up to 4-5 detections
-  (p21-p24: 36-41; p31-p34: 48-52), so a tighter tolerance would fire on normal variation.
-- **What the alert can and cannot catch:** about 7 or more check-ins for absent people (for N about 45) trigger
-  it. Fewer extra check-ins stay inside the measurement noise. This limit must be stated in the design.
+- **Adopted rule (D42, 30/11):** "consistent" if `N - max(6, ceil(0.10 * N)) <= D <= N + max(4, ceil(0.10 * N))`,
+  otherwise "anomaly". Examples: N = 45 gives consistent for D from 39 to 50; N = 30: 24 to 34; N = 10: 4 to 14.
+  The floor 6 equals the worst measured miss (p1: -6 at threshold 0.4, 2.5.2): **0 of 4** refined photos give a false
+  alert at threshold 0.4 (assuming N = true number present), with a **safety margin of 0** (p1 sits exactly at the
+  limit); a floor of 3 or 5 would give 1 false alert of 4 (p1). At the baseline threshold 0.6, p1 (-7) would now be a
+  false alert, one more reason to keep 0.4. Mitigations: the photo page asks everyone to look up, and the result
+  page shows the photo once with a green box on each detected face (D41), so the lecturer can see hidden faces and
+  dismiss a false alert.
+- **What the alert can and cannot catch (D42):** for N = 30, 7 or more check-ins for absent people trigger it (D7: 8).
+  Fewer extra check-ins stay inside the measurement noise. An anomaly is an alert, not an accusation.
+- **History: initial rule (D7, 22/11), superseded by D42.** "consistent" if
+  `N - max(7, ceil(0.15 * N)) <= D <= N + max(4, ceil(0.10 * N))`. Example: N = 45 gave consistent for D from 38
+  to 50. False alerts: 0 of 4 refined photos, with threshold 0.4 and also with the baseline 0.6 (worst case p1: -7,
+  exactly at the limit); safety margin 1 person below the worst observed error at 0.4. It caught about 7 or more
+  check-ins for absent people for N about 45. The student found this missing side too loose; D42 tightens it.
+- On the other 12 photos no exact reference exists, so no false alert rate is claimed. As a cross-check, photos taken
+  minutes apart in the same session differ by up to 4-5 detections (p21-p24: 36-41; p31-p34: 48-52), so a tolerance
+  tighter than the measured error would fire on normal variation.
 - Taking the photo when students look up (e.g. "look at the camera") lowers the misses, since all measured misses
   were faces not visible.
 
 **Verdict:** ADOPT **YuNet on the full image, score threshold 0.4** (recall 94 %, precision 96 %, < 0.1 s per photo,
-0.23 MB model, permissive licence) together with the tolerance rule above. Tiling: rejected (cost and false
+0.23 MB model, permissive licence) together with the adopted tolerance rule above (D42). Tiling: rejected (cost and false
 positives). Two photos: only if a real test with two real photos shows a gain (not possible with the provided
 photos). YOLO: rejected (worse counts: 70 % at 1280 px, AGPL, torch). First comparison, kept for traceability
 (rough reference, YuNet threshold 0.6 vs YOLO11n):

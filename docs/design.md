@@ -2,10 +2,10 @@
 
 Covers R29 (main software components), R30 (low-level class diagrams) and R31 (sequence diagrams). Built from the
 [SRS](srs.md) (FR-x.y, NFR-n, error table of section 5), the [use cases](use_cases.md) (UC-1 to UC-14), the
-requirements R1-R37 ([requirements.md](requirements.md)), the validated decisions D1-D40
+requirements R1-R37 ([requirements.md](requirements.md)), the validated decisions D1-D42
 ([decisions.md](decisions.md); **D5 and D26 are superseded by D30 and not used**; D10 (F4 deferred) is closed by
 **D34** (23/11): F4 summarises real recordings of any length in a background job; D31 records
-the open points of section 9, all validated on 23/11 (OI-4 amended by **D37**, 24/11: signed device token mirrored on the phone; **D38** (24/11): UI redesign and name HereOrNot, section 2.2; **D39**: one-click launcher, C11; **D40** (24/11): course TA answer, hosting of D13 kept, Vercel rejected); **D32 is superseded by D33** (23/11): the app reads no client
+the open points of section 9, all validated on 23/11 (OI-4 amended by **D37**, 24/11: signed device token mirrored on the phone; **D38** (24/11): UI redesign and name HereOrNot, section 2.2; **D39**: one-click launcher, C11; **D40** (24/11): course TA answer, hosting of D13 kept, Vercel rejected; **D41** (30/11): one-time annotated photo preview, never stored; **D42** (30/11): missing-side tolerance `max(6, ceil(0.10 * N))` and "look up" hint, T24); **D32 is superseded by D33** (23/11): the app reads no client
 IP at all, the network check of D30 point 1 is removed, and the projected code has 4 digits) and the
 libraries tested in the [tools report](tools_report.md). All diagrams are Mermaid (D14).
 
@@ -95,7 +95,8 @@ flowchart LR
 ```
 
 Data flows that matter for privacy (R16, D21): photos and videos travel phone/laptop -> Flask, are processed in
-memory (or a temporary file for the video) and discarded; only the face count D is stored. **No client IP is read
+memory (or a temporary file for the video) and discarded; only the face count D is stored. The annotated photo preview
+(D41) is built in memory, inlined once in the response (`Cache-Control: no-store`) and never stored. **No client IP is read
 for attendance** (D33): the check-in depends only on the rotating QR, the projected code and the device cookie; the
 werkzeug access log is off, so no client address is logged either. No location is ever asked (D5, R16). Only text
 (public repository extracts, a transcript) is sent to the Anthropic API. **F4 (D34):** a recording is streamed to a
@@ -113,7 +114,7 @@ limit and 100 s request limit, D34 risks).
 | Projector / lecturer browser -> Web | HTML + JSON polling (`fetch` every 1 s for the projector, 2.5 s otherwise, D4 amended by D31) | QR image (PNG data URI) + code; live table; comments; poll results |
 | Web -> Services | Python method calls with plain types (`str`, `int`, `bytes`); results are frozen dataclasses | See section 3 |
 | Services -> Repositories | Python method calls; repositories return dataclasses, never `sqlite3.Row` | Entities of section 5 |
-| Services -> Adapters | Ports (`typing.Protocol`): `HeadCounter`, `LLMClient`, `RepoFetcher`, `Transcriber`, `AudioExtractor`, `JobRunner`; plus `Clock` | `bytes` image -> `int`; prompt `str` -> `str`; URL -> `RepoExtract`; media `Path` -> WAV `Path`; WAV `Path` -> `Transcript`; `Callable[[], None]` -> run in background |
+| Services -> Adapters | Ports (`typing.Protocol`): `HeadCounter`, `LLMClient`, `RepoFetcher`, `Transcriber`, `AudioExtractor`, `JobRunner`; plus `Clock` | `bytes` image -> `FaceDetection` (boxes + frame size; D = number of boxes, D41); prompt `str` -> `str`; URL -> `RepoExtract`; media `Path` -> WAV `Path`; WAV `Path` -> `Transcript`; `Callable[[], None]` -> run in background |
 | Lecturer browser -> Web (F4) | `multipart/form-data` upload (one file field `video`, one `language` field) on `localhost`; JSON polling of the job status every 3 s (D4) | Recording bytes (streamed to disk by werkzeug, then copied in 1 MiB chunks); job status JSON; summary as `.md` / `.txt` download |
 | `FfmpegAudioExtractor` -> ffmpeg | `subprocess.run([...], timeout=...)`, argument list, no shell, the user's file name never on the command line | Input `job-<id>/input<ext>` -> `job-<id>/audio.wav` (mono, 16 kHz, PCM 16-bit) |
 | cloudflared -> Web | HTTP on localhost | The phone's request as is; the app reads no address header (`CF-Connecting-IP` is ignored since D33) |
@@ -483,7 +484,7 @@ classDiagram
     +current() Optional~AttendanceSession~
     +projector_state() Optional~ProjectorState~
     +summary(session_id: int) SessionSummary
-    +record_head_count(session_id: int, photo: bytes) SessionSummary
+    +record_head_count(session_id: int, photo: bytes) HeadCountOutcome
   }
   class SessionRepository {
     -_db: Database
@@ -496,7 +497,19 @@ classDiagram
   }
   class HeadCounter {
     <<interface>>
+    +detect_faces(image: bytes) FaceDetection
     +count_faces(image: bytes) int
+  }
+  class FaceDetection {
+    <<value object>>
+    +boxes: tuple
+    +frame_size: tuple
+    +count() int
+  }
+  class HeadCountOutcome {
+    <<dataclass>>
+    +summary: SessionSummary
+    +detection: FaceDetection
   }
   class YuNetHeadCounter {
     -_model_path: str
@@ -504,6 +517,7 @@ classDiagram
     -_max_side: int = 2000
     -_detector: cv2.FaceDetectorYN
     -_lock: threading.Lock
+    +detect_faces(image: bytes) FaceDetection
     +count_faces(image: bytes) int
   }
   class ConsistencyResult {
@@ -559,6 +573,10 @@ classDiagram
   SessionService ..> ConsistencyResult : evaluates
   SessionService ..> ProjectorState : builds
   SessionService ..> SessionSummary : builds
+  SessionService ..> HeadCountOutcome : returns
+  HeadCountOutcome *-- SessionSummary
+  HeadCountOutcome *-- FaceDetection
+  HeadCounter ..> FaceDetection : returns
   SessionSummary *-- ConsistencyResult
   AttendanceExporter --> SessionRepository
   AttendanceExporter --> CheckInRepository
@@ -574,8 +592,9 @@ FR-1.8, FR-1.13-FR-1.17).
 - `projector_state() -> Optional[ProjectorState]`: `check_in_url = f"{base_url}/c/{qr_token}"` and
   `code = current_code(session_id)`. The QR image itself is drawn by the web layer with `qr_png_data_uri()` so the
   service does not depend on `qrcode`.
-- `record_head_count(session_id, photo)`: `head_counter.count_faces(photo)` -> `set_head_count` -> summary. The photo
-  `bytes` live only in this call; nothing is written to disk (FR-1.17). A new photo replaces D (OI-5); there is no
+- `record_head_count(session_id, photo) -> HeadCountOutcome`: `head_counter.detect_faces(photo)` ->
+  `set_head_count(session_id, detection.count, now)` -> `HeadCountOutcome(summary, detection)` (D41). The photo
+  `bytes` and the boxes live only in this request; only D is stored, nothing is written to disk (FR-1.17). A new photo replaces D (OI-5); there is no
   method to set D by hand (FR-1.17).
 - Why head count is here and not in its own service: D is one field of the session summary; a separate service
   would only forward one call (no present reason).
@@ -584,18 +603,36 @@ FR-1.8, FR-1.13-FR-1.17).
   the D32 origin counters and markers are removed by D33.
 - `projector_state()` returns the 4-digit code (D33); the projector page shows it in large type under the QR.
 
-**`HeadCounter`** (port) / **`YuNetHeadCounter`** - count faces on an image (FR-1.15, D7). Reason for the port today:
-tests use a `FakeHeadCounter` (no model file, no OpenCV), and OpenCV is the heaviest dependency.
-- `count_faces(image: bytes) -> int`: first `_check_dimensions` reads only the image header with Pillow and
+**`HeadCounter`** (port) / **`YuNetHeadCounter`** - detect and count faces on an image (FR-1.15, D7, D41). Reason for
+the port today: tests use a `FakeHeadCounter` (no model file, no OpenCV; preset count or boxes), and OpenCV is the
+heaviest dependency.
+- `detect_faces(image: bytes) -> FaceDetection`: first `_check_dimensions` reads only the image header with Pillow and
   raises `UnreadablePhotoError` above 40 megapixels (`MAX_PIXELS = 40_000_000`) or if the header is unreadable,
   **before** any pixel is decoded (decompression-bomb guard); the upload itself is capped at 25 MB (2.1 hardening);
   then `cv2.imdecode` in memory; `UnreadablePhotoError` if it returns `None`; resize
   so the long side is at most 2000 px; `setInputSize`, `setScoreThreshold(0.4)`, `detect` (code reused from
   `tools_tests/head_count.py`). The detector is created lazily once (model load) and protected by a lock (OpenCV
-  objects are not thread-safe). Missing model file -> `DetectorUnavailableError`.
+  objects are not thread-safe). Missing model file -> `DetectorUnavailableError`. Only the rectangle `x, y, w, h` of
+  each YuNet row is kept (landmarks and score dropped: detection only, never recognition, D41).
+- `count_faces(image: bytes) -> int`: `len(detect_faces(image).boxes)`, so D and the drawn boxes have one source.
 
-**`ConsistencyResult`** - value object for the D7 rule (FR-1.16). `evaluate(n, d)` computes
-`lower = n - max(7, ceil(0.15 * n))`, `upper = n + max(4, ceil(0.10 * n))`, `consistent = lower <= d <= upper`;
+**`FaceDetection`** (frozen dataclass, D41) - `boxes` (`x, y, w, h` in pixels) and `frame_size` (width, height of the
+frame the detector saw, after the 2000 px resize), so the boxes can be rescaled to any display size; `count` = number
+of boxes = D. Holds no pixels.
+
+**`annotate_faces(image: bytes, detection: FaceDetection) -> bytes`** (function in `app/adapters/head_counter.py`,
+D41) - decodes the photo again in memory (same checks), downsizes it to a long side of at most 1280 px, draws a green
+rectangle per box and returns JPEG bytes (quality 80). Raises `UnreadablePhotoError` on any drawing failure. A
+function, not a class: no state, one caller (the photo route).
+
+**Photo route preview (D41).** `POST /lecturer/sessions/<id>/photo` turns the JPEG into a `data:image/jpeg;base64,...`
+URI inlined once in `photo.html` (figure caption "Shown once, not saved. Green boxes = detected faces."); no file, no
+database row, no URL to fetch it again. Every response of the route carries `Cache-Control: no-store`, so a reload
+shows no image. If the drawing fails, D is already saved: the page shows the figures without the picture and logs
+only the exception type, never the image. The page also asks the lecturer to have everyone look up (D42).
+
+**`ConsistencyResult`** - value object for the D7 rule as amended by D42 (FR-1.16). `evaluate(n, d)` computes
+`lower = n - max(6, ceil(0.10 * n))` (D42; was `max(7, ceil(0.15 * n))`), `upper = n + max(4, ceil(0.10 * n))`, `consistent = lower <= d <= upper`;
 `label()` returns `"consistent"` or `"anomaly"`. Pure, no dependency: tested exhaustively at its boundaries.
 
 **`valid_row_id(value) -> bool`** (`app/db.py`) - true if `0 <= value <= 2**63 - 1`. `SessionRepository.get` and
@@ -1134,8 +1171,8 @@ classDiagram
 | `NoOpenSessionError` | check-in route without token | There is no attendance check-in right now. | 404 |
 | `EmptyNicknameError` | `CheckInService.confirm` | Please choose a nickname (not your real name or ID). | 400 |
 | `SessionAlreadyOpenError` | `SessionService.open_session` | A session is already open. Close it first. | 409 |
-| `UnreadablePhotoError` | `YuNetHeadCounter.count_faces` | We could not read this photo. Please try another one. | 400 |
-| `DetectorUnavailableError` | `YuNetHeadCounter.count_faces` | Head count is not available right now. | 503 |
+| `UnreadablePhotoError` | `YuNetHeadCounter.detect_faces` | We could not read this photo. Please try another one. | 400 |
+| `DetectorUnavailableError` | `YuNetHeadCounter.detect_faces` | Head count is not available right now. | 503 |
 | `EmptyCommentError` | `CommentService.post` | Please write something before sending. | 400 |
 | `CommentTooLongError` | `CommentService.post` | Please keep your comment under 500 characters. (OI-11, D31) | 400 |
 | `InvalidPollError` | `PollService.create` | A poll needs a question and 2 to 4 options. | 400 |
@@ -1388,11 +1425,11 @@ sequenceDiagram
   participant SRe as SessionRepository
   participant CR as CheckInRepository
   participant CC as ConsistencyResult
-  L->>B: open the photo page (advice: shoot when students look up)
+  L->>B: open the photo page (hint: ask everyone to look up, D42)
   L->>B: shoot or choose a photo
   B->>LR: POST /lecturer/sessions/{id}/photo (multipart image)
   LR->>SS: record_head_count(session_id, photo bytes)
-  SS->>HC: count_faces(photo bytes)
+  SS->>HC: detect_faces(photo bytes)
   alt not a readable image
     HC-->>SS: UnreadablePhotoError
     SS-->>LR: UnreadablePhotoError
@@ -1401,15 +1438,22 @@ sequenceDiagram
     HC-->>SS: DetectorUnavailableError
     LR-->>B: "Head count is not available right now."
   else counted in memory (threshold 0.4, under 1 s)
-    HC-->>SS: D
-    Note over LR,HC: the photo bytes are dropped when the request ends, nothing is written to disk
+    HC-->>SS: FaceDetection (boxes, frame size); D = number of boxes
     SS->>SRe: set_head_count(session_id, D, now)
     SS->>CR: count_for_session(session_id)
     CR-->>SS: N
     SS->>CC: evaluate(N, D)
     CC-->>SS: lower, upper, consistent
-    SS-->>LR: SessionSummary
-    LR-->>B: "checked in N / detected D / consistent or anomaly"
+    SS-->>LR: HeadCountOutcome (SessionSummary, FaceDetection)
+    LR->>HC: annotate_faces(photo bytes, FaceDetection)
+    alt drawing succeeds
+      HC-->>LR: JPEG bytes (green box per face, long side at most 1280 px)
+      LR-->>B: "checked in N / detected D / consistent or anomaly" + inline data URI preview, Cache-Control: no-store
+    else drawing fails
+      HC-->>LR: UnreadablePhotoError (only its type is logged)
+      LR-->>B: "checked in N / detected D / consistent or anomaly", no picture, Cache-Control: no-store
+    end
+    Note over LR,HC: photo bytes, boxes and preview are dropped when the request ends: no file, no database row, no URL (D41)
   end
 ```
 
@@ -1971,10 +2015,10 @@ database (e.g. the demo seed) simply has no such column.
 | SVG QR without Pillow | Not the tested path (the tools report tested PNG). |
 | Dropping the left-over `network_origin` column at start-up (D33) | A migration with its own failure modes for a column that does no harm; left untouched and unused instead. |
 
-## 7. Implementation tasks (T1-T22)
+## 7. Implementation tasks (T1-T24)
 
 Status: **T1-T17 done** (`pytest` green); **T18 (T18a-T18f, D34) done** (23/11; T18f is the manual real run, recorded in the tools report and results); **T19
-done then removed by D33** (23/11); **T4 and T9 removed by D33**; **T20 and T21 done** (D33, commit 728381d); **T22a-T22i, T22k-T22m and the launcher (D38, D39) done** (24/11); **T22j** (check on real phones) is a manual step still to be recorded.
+done then removed by D33** (23/11); **T4 and T9 removed by D33**; **T20 and T21 done** (D33, commit 728381d); **T22a-T22i, T22k-T22m and the launcher (D38, D39) done** (24/11); **T22j** (check on real phones) is a manual step still to be recorded; **T24** (D41, D42) done in code and tests (30/11).
 
 Order: F1 first and complete (R4, D1), then F3 > F2 > F5 > F4 (D1). Every task ends with `pytest` green and a
 commit (D24). Tests use the Flask test client, a temporary SQLite file, `FakeClock` and fakes (D25). T1-T2 give a
@@ -1992,7 +2036,7 @@ runnable skeleton.
 | **T8** | Student check-in pages | `app/web/device.py` (`device_token`; `client_ip` removed by T20), `app/web/student_routes.py` (`/`, `/c/<token>`, `/checkin`), templates `checkin.html`, `checked_in.html`, `message.html` | Routes of 2.1 | End-to-end with the test client: first visit shows nickname field + warning + `inputmode="numeric"` field; second visit shows no nickname field; every SRS check-in message appears verbatim; cookie `dt` is HttpOnly; `/checkin` with no open session shows "There is no attendance check-in right now." | FR-1.7, FR-1.10, FR-6.2, NFR-1, NFR-4, UC-2 |
 | ~~**T9**~~ | ~~Allow-list editor~~ **Removed by D33** (done earlier; route, template and tests deleted by T20) | - | - | - | D33 |
 | **T10** | Live attendance table | `api_routes.py` (`/api/sessions/<id>/attendance`), `app/static/poll_json.js`, `lecturer.html`; `SessionService.summary` | `SessionSummary` JSON | After a check-in, the JSON lists it with N + 1; an open window without a correct code does not change N | FR-1.14, NFR-2, UC-5 |
-| **T11** | Photo head count + alert | `app/adapters/head_counter.py`, `app/services/consistency.py`, `SessionService.record_head_count`, `photo.html`; `tests/fakes.py` (`FakeHeadCounter`) | `HeadCounter`, `YuNetHeadCounter`, `ConsistencyResult` | Alert boundaries N = 45: D = 37 anomaly, 38 / 50 consistent, 51 anomaly; N = 10: 2 anomaly, 3 / 14 consistent, 15 anomaly; N = 0 cases; unreadable bytes -> message; missing model -> message; no file written (check upload / temp dirs); default threshold 0.4; real YuNet on a non-personal test image within the D25 tolerance (skipped if the model file is absent), timed under 1 s | FR-1.15-FR-1.17, NFR-3, UC-4, D7 |
+| **T11** | Photo head count + alert | `app/adapters/head_counter.py`, `app/services/consistency.py`, `SessionService.record_head_count`, `photo.html`; `tests/fakes.py` (`FakeHeadCounter`) | `HeadCounter`, `YuNetHeadCounter`, `ConsistencyResult` | Alert boundaries (D42 values since T24) N = 45: D = 38 anomaly, 39 / 50 consistent, 51 anomaly; N = 10: 3 anomaly, 4 / 14 consistent, 15 anomaly; N = 0 cases; unreadable bytes -> message; missing model -> message; no file written (check upload / temp dirs); default threshold 0.4; real YuNet on a non-personal test image within the D25 tolerance (skipped if the model file is absent), timed under 1 s | FR-1.15-FR-1.17, NFR-3, UC-4, D7 |
 | **T12** | Export CSV / XLSX | `app/services/export.py`, routes in `lecturer_routes.py` | `AttendanceExporter.checkins_csv`, `summary_csv`, `xlsx` | Files re-read with `csv` / `openpyxl` equal the live table and summary; header has no IP or token column; summary status equals the page | FR-1.18, UC-5, D8 |
 | **T13** | F3 polls | `app/repositories/polls.py`, `app/services/polls.py`, routes, `poll.html`, `lecturer_poll.html` | `PollRepository`, `PollService` | 2 and 4 options accepted, 1 and 5 or empty question rejected; second open poll rejected; second vote rejected and not counted; vote without nickname works; vote after close rejected, counts unchanged; results JSON reflects a vote | FR-3.1-FR-3.4, UC-9-UC-11, D9, D28 |
 | **T14** | F2 comments | `app/repositories/comments.py`, `app/services/comments.py`, routes, `comments.html`, `lecturer_comments.html` | `CommentRepository`, `CommentService` | Blank comment rejected; 501 characters rejected, 500 accepted; comment posted with no session stored; stored row has only text and time; listed newest first; still listed after re-creating the app on the same DB file | FR-2.1-FR-2.4, UC-7, UC-8, D29 |
@@ -2013,6 +2057,7 @@ runnable skeleton.
 | **T22k-T22l** | Dashboard summary data; manual theme toggle | `app/web/lecturer_routes.py` (dashboard), `lecturer.html`, `static/theme.js` | Latest poll / comment count / active job / latest session; auto / light / dark | Route-level tests; `theme.js` run under node | NFR-15, D31, D38 |
 | **T22m** | Documents of the redesign | `README.md`, `docs/*.md` | D38, D39, NFR-15 | Cross-references checked | D38, D39 |
 | **T23** | One-click launcher (D39) | `scripts/HereOrNot.command` | `HereOrNot.command [--check]` | `tests/test_launcher.py` (8 tests, stubs, no network) | FR-6.3, NFR-9, D39 |
+| **T24** | Annotated photo preview (D41) and tighter tolerance with "look up" hint (D42) | `app/adapters/head_counter.py` (`FaceDetection`, `detect_faces`, `annotate_faces`), `app/services/sessions.py` (`HeadCountOutcome`), `app/services/consistency.py` (`MIN_MISSING = 6`, `MISSING_RATIO_PERCENT = 10`), `app/web/lecturer_routes.py` (photo route), `photo.html`, `app.css`; `tests/fakes.py` (`FakeHeadCounter` boxes); `tests/test_consistency.py`, `tests/test_head_count_extra.py` updated; `tests/test_d41_d42.py`, `tests/test_d41_d42_extra.py` (new) | `HeadCounter.detect_faces(image) -> FaceDetection`, `annotate_faces(image, detection) -> bytes`, `SessionService.record_head_count(...) -> HeadCountOutcome`, `ConsistencyResult.evaluate(n, d)` | Preview inlined once as a data URI, `Cache-Control: no-store`, gone on reload, no image in the database or on disk, never logged; drawing failure -> figures without picture; D = number of boxes; boundaries N = 45: 38 / 39 / 50 / 51, N = 10: 3 / 4 / 14 / 15, N = 2: D = 1 consistent; hint on the photo page | FR-1.15-FR-1.17, D41, D42 |
 
 **T20 acceptance tests** (all offline; IP literals only from the documentation ranges `192.0.2.0/24`,
 `198.51.100.0/24`, `2001:db8::/32`):

@@ -1,6 +1,6 @@
 # Results (To Do 12) - draft
 
-Status: written from the code and tests as of 2026-11-24. Figures from the live class are placeholders and are
+Status: written from the code and tests as of 2026-11-30 (after D41 and D42). Figures from the live class are placeholders and are
 filled in only after the demo; nothing below is estimated.
 
 ## 1. Setup
@@ -15,7 +15,7 @@ filled in only after the demo; nothing below is estimated.
 
 | Feature | State |
 |---|---|
-| F1 Attendance: projector QR (10 s) + 4-digit code (5 s), live table, photo head count with consistent/anomaly alert, CSV/XLSX export | Implemented, tested |
+| F1 Attendance: projector QR (10 s) + 4-digit code (5 s), live table, photo head count with consistent/anomaly alert (tolerance of D42) and a one-time annotated preview, never stored (D41), CSV/XLSX export | Implemented, tested (`tests/test_d41_d42.py`, `tests/test_d41_d42_extra.py` for D41, D42) |
 | F2 Comments (real-time and later) | Implemented, tested |
 | F3 Polls (one vote per device, signed device token mirrored on the phone, D37, live results, close) | Implemented, tested |
 | F5 Homework review with anonymised comparison (public GitHub URL, Claude) | Implemented, tested with fakes; live call needs an API key [to fill after the class demo] |
@@ -24,8 +24,8 @@ filled in only after the demo; nothing below is estimated.
 
 ## 3. Measured figures
 
-Automated tests (24/11, after D39, `python -m pytest -q --cov=app`): 1364 passed, 1 skipped (the opt-in F4 integration test,
-`RUN_F4_INTEGRATION=1`); statement coverage of `app/` 99 %.
+Automated tests (30/11, after D41 and D42, `python -m pytest -q --cov=app`): 1411 passed, 1 skipped (including the
+opt-in F4 integration test, `RUN_F4_INTEGRATION=1`); statement coverage of `app/` 99 %.
 
 Scripted local trial (23/11, after D33, real server on the laptop, QR decoded from the projector image): wrong code refused (400), right 4-digit code accepted, second check-in from the same phone refused (409), 3-digit input refused, second phone accepted, removed allow-list page answers 404, no client address in the server log. Earlier trial scope (before D33): (check-in with QR and code, repeated check-in refused, wrong code
 refused, expired or forged QR refused, live table API, poll, comments, CSV and XLSX exports, photo upload without the
@@ -33,6 +33,8 @@ model answering 503, review without a key answering 503). This trial is not a cl
 
 Photo head count accuracy (from the tools report, 4 provided class photos checked box by box, threshold 0.4): recall
 94 %, precision 96 %, mean error 2.5 people, under 0.1 s per photo. These photos are not in the repository.
+Consistency rule (D42): "consistent" if `N - max(6, ceil(0.10 * N)) <= D <= N + max(4, ceil(0.10 * N))`; on these 4
+photos it gives 0 false alerts, with a margin of 0 (worst miss -6 on p1, tools report 2.5.3).
 
 F4 real trial (T18f, 23/11/2026, MacBook M3, full HTTP stack, upload on localhost): a 244 s Hebrew lecture clip (a public
 university lecture, kept local only, not in the repository) was summarised in about 70 s: audio extraction 2 s,
@@ -76,7 +78,9 @@ Live class demo:
   is in the room (D33). A remote student with a live accomplice can check in; only the head count alert reveals a
   gap globally. Guessing the 4-digit code by rescanning needs about 5,000 tries on average.
 - Nicknames are not verified. The device token is signed and mirrored in cookie, localStorage and IndexedDB (D37): clearing the cookies alone does not give a second check-in; clearing all site data, private browsing, a second browser or disabling JavaScript still does.
-- The head count is an estimate with a tolerance, not an exact count; the photo is discarded and D cannot be edited.
+- The head count is an estimate with a tolerance (D42), not an exact count; an anomaly is an alert, not an accusation. The
+  photo and its annotated preview (D41) are discarded and D cannot be edited; the preview lets the lecturer tell hidden
+  faces from real absences.
 - The homework review page has no PIN in the demo; peers are anonymised in the prompt and the output.
 - Real time is polling (1-3 s); there is no offline-first mode.
 - With the quick tunnel, the address changes at each start.

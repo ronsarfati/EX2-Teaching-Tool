@@ -2,7 +2,7 @@
 
 Covers R28 ("Define the main use cases (client stories)"). Built from the [SRS](srs.md) (FR-x.y, NFR-n, error
 messages of section 5), the requirements R1-R37 ([requirements.md](requirements.md)) and the validated decisions
-D1-D40 ([decisions.md](decisions.md); D31 = design-level choices validated on 23/11). The attendance check-in follows **D30**; D5 and D26 are superseded and not
+D1-D42 ([decisions.md](decisions.md); D31 = design-level choices validated on 23/11). The attendance check-in follows **D30**; D5 and D26 are superseded and not
 used here. F1 Attendance is the main feature (R4) and comes first.
 
 ## 1. Actors
@@ -87,7 +87,7 @@ Priority from the SRS: **MUST-MAIN** (F1), **MUST**, F4 included (D34 closed D10
 | UC-1 | Open attendance session | Lecturer | F1 | MUST-MAIN | FR-1.1, FR-1.5, FR-1.8, FR-6.3; R1, R4; D27, D30 |
 | UC-2 | Check in | Student | F1 | MUST-MAIN | FR-1.6-FR-1.12, NFR-1, NFR-4; R1, R14, R16; D6, D30 |
 | UC-3 | Close attendance session | Lecturer | F1 | MUST-MAIN | FR-1.13; R1; D27, D30 |
-| UC-4 | Count heads from class photo (consistency alert) | Lecturer | F1 | MUST-MAIN | FR-1.15-FR-1.17, NFR-3; R2, R16; D7, D21 |
+| UC-4 | Count heads from class photo (consistency alert) | Lecturer | F1 | MUST-MAIN | FR-1.15-FR-1.17, NFR-3; R2, R16; D7, D21, D41, D42 |
 | UC-5 | View and export attendance spreadsheet | Lecturer | F1 | MUST-MAIN | FR-1.14, FR-1.18; R3; D8, D30 (P3) |
 | UC-6 | *(removed by D33: no allow-list to edit)* | - | - | - | D33 |
 | UC-7 | Post a comment or suggestion | Student | F2 | MUST | FR-2.1, FR-2.3, FR-2.4, FR-6.2; R5; D8, D29 |
@@ -220,26 +220,31 @@ so that I know automatically whether the attendance list is credible.
   locally (A5).
 - **Trigger:** the lecturer wants to check the attendance of the session.
 - **Main success scenario:**
-  1. The lecturer opens the photo page of the session; the page advises taking the photo when the students look up
-     (FR-1.15).
+  1. The lecturer opens the photo page of the session; the page asks the lecturer to have everyone look up before
+     taking the photo (FR-1.15, D42).
   2. The lecturer uploads or shoots a class photo.
   3. The system processes the image in memory and counts faces with YuNet on the whole image, score threshold 0.4
      (configurable) (FR-1.15).
   4. The system stores only D with the session (a new photo replaces the previous D, D31) and discards the photo
      (FR-1.17, D21).
-  5. The system computes the status: "consistent" if `N - max(7, ceil(0.15 * N)) <= D <= N + max(4, ceil(0.10 * N))`,
-     otherwise "anomaly" (FR-1.16).
-  6. The page shows "checked in N / detected D / consistent|anomaly".
+  5. The system computes the status: "consistent" if `N - max(6, ceil(0.10 * N)) <= D <= N + max(4, ceil(0.10 * N))`,
+     otherwise "anomaly" (FR-1.16, D42). Example: N = 45 -> consistent for D from 39 to 50.
+  6. The page shows "checked in N / detected D / consistent|anomaly" and, under it, the photo once with a green box
+     on each detected face, captioned "Shown once, not saved. Green boxes = detected faces." The preview is built in
+     memory, sent with `Cache-Control: no-store` and never stored; reloading the page removes it (FR-1.15, FR-1.17, D41).
 - **Alternative / exception flows:**
   - 2a. Photo missing or not a readable image: "We could not read this photo. Please try another one." Nothing stored.
   - 3a. Face detector model not available: "Head count is not available right now."
-  - 6a. Status "anomaly": the lecturer knows the check-in count is not credible for this session (D7). No manual
-    correction of D exists (FR-1.17).
+  - 6a. Status "anomaly": the lecturer knows the check-in count is not credible for this session (D7); it is an
+    alert, not an accusation, and names no one (D42). The boxes show whether faces were missed (heads down, turned,
+    hidden) or people are really absent (D41); the lecturer may ask everyone to look up and take a new photo, which
+    replaces D (D31). No manual correction of D exists (FR-1.17).
+  - 6b. The preview cannot be drawn: the page shows N / D / status without the picture; D is stored (D41).
 - **Postconditions:** D and the status are attached to the session and appear in the export (UC-5); no image file
   remains on disk.
-- **Trace:** FR-1.15-FR-1.17, NFR-3, NFR-7; R2, R16; D7, D21.
-- **Documented limit:** for N about 45, fewer than about 7 check-ins of absent people stay inside the measurement
-  noise (D7, tools report 2.5).
+- **Trace:** FR-1.15-FR-1.17, NFR-3, NFR-7; R2, R16; D7, D21, D41, D42.
+- **Documented limit:** for N = 30, check-ins of absent people become visible from 7 (D7: 8); fewer stay inside the
+  measurement noise (D42, tools report 2.5.3).
 
 ### UC-5 View and export attendance spreadsheet
 
