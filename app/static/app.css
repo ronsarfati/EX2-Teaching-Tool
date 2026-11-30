@@ -167,6 +167,8 @@ input[name=nickname] { min-height: 56px; }
 .cp-drop { display: flex; align-items: center; justify-content: center; gap: var(--cp-s3); min-height: 7rem; padding: var(--cp-s4);
   border: 2px dashed var(--cp-border); border-radius: var(--cp-r); background: var(--cp-bg); cursor: pointer; font-weight: 600; flex-wrap: wrap; }
 .cp-drop input { max-width: 100%; margin: 0; }
+.cp-preview { margin: var(--cp-s4) 0 0; }  /* D41: one-off annotated class photo */
+.cp-preview img { display: block; max-width: 100%; height: auto; }
 .cp-cols-eq { display: grid; gap: var(--cp-s4); grid-template-columns: 1fr; margin-bottom: var(--cp-s4); }
 @media (min-width: 1024px) { .cp-cols-eq { grid-template-columns: 1fr 1fr; } }
 .cp-cols-eq article { margin: 0; }

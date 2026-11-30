@@ -23,8 +23,8 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def oracle(n: int, d: int) -> bool:
-    """D7 written from the decision text with exact integer maths, sharing nothing with the app."""
-    miss = max(7, math.ceil(15 * n / 100 if (15 * n) % 100 else (15 * n) // 100))
+    """D7 with the D42 margin, written from the decision text with exact integer maths, sharing nothing with the app."""
+    miss = max(6, math.ceil(10 * n / 100 if (10 * n) % 100 else (10 * n) // 100))
     extra = max(4, math.ceil(10 * n / 100 if (10 * n) % 100 else (10 * n) // 100))
     return n - miss <= d <= n + extra
 

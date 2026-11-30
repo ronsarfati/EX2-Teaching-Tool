@@ -9,7 +9,7 @@ from app.clock import Clock
 from app.errors import SessionAlreadyOpenError, NoOpenSessionError
 from app.repositories.checkins import CheckIn, CheckInRepository
 from app.repositories.sessions import AttendanceSession, SessionRepository
-from app.adapters.head_counter import HeadCounter
+from app.adapters.head_counter import FaceDetection, HeadCounter
 from app.services.consistency import ConsistencyResult
 from app.services.credentials import RotatingCredentials
 
@@ -30,6 +30,17 @@ class SessionSummary:
     check_ins: list[CheckIn]
     n: int
     consistency: Optional[str] = None  # "consistent" / "anomaly" once a photo is counted
+
+
+@dataclass(frozen=True)
+class HeadCountOutcome:
+    """Result of one photo: the updated summary plus the face boxes for the one-off preview (D41).
+
+    The boxes live only as long as the request; only D reaches the database (FR-1.17).
+    """
+
+    summary: SessionSummary
+    detection: FaceDetection
 
 
 class SessionService:
@@ -94,10 +105,10 @@ class SessionService:
             consistency = ConsistencyResult.evaluate(len(rows), session.head_count).label()
         return SessionSummary(session=session, check_ins=rows, n=len(rows), consistency=consistency)
 
-    def record_head_count(self, session_id: int, photo: bytes) -> SessionSummary:
-        """Count faces on `photo` and store D, replacing any earlier one (D31, OI-5). The bytes stay in memory only (FR-1.17)."""
+    def record_head_count(self, session_id: int, photo: bytes) -> HeadCountOutcome:
+        """Detect faces on `photo` and store D, replacing any earlier one (D31, OI-5). The bytes stay in memory only (FR-1.17)."""
         if self._sessions.get(session_id) is None:
             raise NoOpenSessionError()
-        count = self._head_counter.count_faces(photo)
-        self._sessions.set_head_count(session_id, count, self._clock.now())
-        return self.summary(session_id)
+        detection = self._head_counter.detect_faces(photo)
+        self._sessions.set_head_count(session_id, detection.count, self._clock.now())
+        return HeadCountOutcome(summary=self.summary(session_id), detection=detection)

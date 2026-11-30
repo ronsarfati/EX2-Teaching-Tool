@@ -5,6 +5,7 @@
 <h1>Class photo</h1>
 <article>
   <p>Take the photo when students look up, with everyone in the frame. The photo is counted and then discarded; only the number is kept.</p>
+  <p><strong>Before taking the photo, ask everyone to look up at the camera: hidden or lowered faces are not counted.</strong></p>
   <form method="post" enctype="multipart/form-data" data-busy>
     <label class="cp-drop">{{ icon("camera") }} Take or choose a photo
       <input type="file" name="photo" accept="image/*" capture="environment" required>
@@ -21,6 +22,12 @@
   </div>
   <p role="status">Checked in <strong>{{ summary.n }}</strong> / detected <strong>{{ summary.session.head_count }}</strong> /
   <strong>{{ summary.consistency }}</strong></p>
+  {% if preview %}
+  <figure class="cp-preview">
+    <img src="{{ preview }}" alt="Class photo with {{ summary.session.head_count }} detected faces outlined (not stored)">
+    <figcaption>Shown once, not saved. Green boxes = detected faces.</figcaption>
+  </figure>
+  {% endif %}
 </article>
 {% endif %}
 <a role="button" class="secondary" href="{{ url_for('lecturer.dashboard') }}">Back to the dashboard</a>

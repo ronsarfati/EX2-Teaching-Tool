@@ -1,10 +1,10 @@
-"""D7 consistency rule between check-ins (N) and faces counted on the photo (D). Pure, no dependency."""
+"""D7/D42 consistency rule between check-ins (N) and faces counted on the photo (D). Pure, no dependency."""
 from __future__ import annotations
 
 from dataclasses import dataclass
 
-MIN_MISSING = 7  # faces that may be missing: absent from the photo (turned away, hidden) ...
-MISSING_RATIO_PERCENT = 15  # ... or 15 % of N, whichever is larger
+MIN_MISSING = 6  # faces that may be missing (turned away, hidden): worst measured miss was -6 (D7), so 0 false alert ...
+MISSING_RATIO_PERCENT = 10  # ... or 10 % of N, whichever is larger (D42: tighter than D7's 7 / 15 %)
 MIN_EXTRA = 4  # faces that may be in excess: non-students, false detections ...
 EXTRA_RATIO_PERCENT = 10  # ... or 10 % of N
 

@@ -1,10 +1,15 @@
 """Lecturer pages: login, dashboard, sessions, polls, homework peers and video summaries (FR-1, FR-3, FR-4, FR-6.1)."""
 from __future__ import annotations
 
-from flask import (Blueprint, Response, abort, current_app, redirect, render_template, request, session,
-                   url_for)
+import base64
+import logging
+from typing import Optional
+
+from flask import (Blueprint, Response, abort, current_app, make_response, redirect, render_template, request,
+                   session, url_for)
 from werkzeug.exceptions import RequestEntityTooLarge
 
+from app.adapters.head_counter import FaceDetection, annotate_faces
 from app.errors import (InvalidRepoUrlError, UnreadablePhotoError, UnsupportedVideoFormatError,
                         VideoTooLargeError, WrongPinError)
 from app.repositories.summaries import JobStatus
@@ -13,6 +18,7 @@ from app.timezone import format_local
 from app.web.auth import lecturer_required, pin_matches
 
 bp = Blueprint("lecturer", __name__, url_prefix="/lecturer")
+logger = logging.getLogger(__name__)
 
 
 def _services() -> dict:
@@ -68,16 +74,36 @@ def photo(session_id: int):
     """Upload or shoot a class photo, count the faces, show N / D / status (FR-1.15-FR-1.17, UC-4).
 
     The upload is read into memory and dropped with the request; no edit-count route exists (FR-1.17).
+    The annotated preview (D41) is inlined once in this response and never stored, hence `no-store`.
     """
-    summary = None
+    summary, preview = None, None
     if request.method == "GET":
         _services()["session_service"].summary(session_id)  # 404 for an unknown session instead of an empty form
     else:
         upload = request.files.get("photo")
         if upload is None:
             raise UnreadablePhotoError()
-        summary = _services()["session_service"].record_head_count(session_id, upload.read())
-    return render_template("photo.html", session_id=session_id, summary=summary)
+        photo_bytes = upload.read()
+        outcome = _services()["session_service"].record_head_count(session_id, photo_bytes)
+        summary = outcome.summary
+        preview = _preview_data_uri(photo_bytes, outcome.detection)
+    response = make_response(render_template("photo.html", session_id=session_id, summary=summary, preview=preview))
+    response.headers["Cache-Control"] = "no-store"  # the browser must not keep the inlined photo (D41)
+    return response
+
+
+def _preview_data_uri(photo_bytes: bytes, detection: FaceDetection) -> Optional[str]:
+    """`data:` URI of the photo with the face boxes (D41), or None when it cannot be drawn.
+
+    The preview is optional: D is already saved, so any failure here only hides the picture instead of
+    turning a successful count into an error page. Only the exception type is logged, never the image.
+    """
+    try:
+        jpeg = annotate_faces(photo_bytes, detection)
+    except Exception as exc:  # noqa: BLE001 - deliberate: degrade to figures only (D41)
+        logger.warning("Class photo preview skipped (%s)", type(exc).__name__)
+        return None
+    return "data:image/jpeg;base64," + base64.b64encode(jpeg).decode("ascii")
 
 
 def _download(content: bytes, filename: str, mimetype: str) -> Response:

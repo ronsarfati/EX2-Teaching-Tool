@@ -21,18 +21,29 @@ class FakeClock:
 
 
 class FakeHeadCounter:
-    """HeadCounter that returns a preset count, or raises a preset error; remembers what it was given."""
+    """HeadCounter that returns a preset count (or preset boxes), or raises a preset error; remembers its input.
 
-    def __init__(self, count: int = 0, error: Exception | None = None) -> None:
+    Without `boxes`, `count` dummy boxes are made at call time, so a test may change `count` between uploads.
+    """
+
+    def __init__(self, count: int = 0, error: Exception | None = None, boxes=None,
+                 frame_size: tuple[int, int] = (640, 480)) -> None:
         self.count = count
         self.error = error
+        self.boxes = boxes
+        self.frame_size = frame_size
         self.received: list[bytes] = []
 
-    def count_faces(self, image: bytes) -> int:
+    def detect_faces(self, image: bytes):
+        from app.adapters.head_counter import FaceDetection
         self.received.append(image)
         if self.error is not None:
             raise self.error
-        return self.count
+        boxes = self.boxes if self.boxes is not None else [(10 * i, 10, 8, 8) for i in range(self.count)]
+        return FaceDetection(boxes=tuple(tuple(b) for b in boxes), frame_size=self.frame_size)
+
+    def count_faces(self, image: bytes) -> int:
+        return self.detect_faces(image).count
 
 
 class FakeLLMClient:
